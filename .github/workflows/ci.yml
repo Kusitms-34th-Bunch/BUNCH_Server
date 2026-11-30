@@ -52,7 +52,7 @@ jobs:
                   app=true
                   monitoring=true
                   ;;
-                src/*|gradle/*|gradlew|gradlew.bat|build.gradle.kts|settings.gradle.kts|gradle.properties|Dockerfile|.dockerignore)
+                src/*|.github/scripts/tests/test_deploy_image.py|gradle/*|gradlew|gradlew.bat|build.gradle.kts|settings.gradle.kts|gradle.properties|Dockerfile|.dockerignore)
                   app=true
                   ;;
                 deploy/monitoring/*)
@@ -118,6 +118,8 @@ jobs:
       - name: Test Grafana and Loki with local HTTP stubs
         if: needs.changes.result != 'success' || needs.changes.outputs.monitoring != 'false'
         run: python3 deploy/monitoring/smoke_test.py
+      - name: Test latest image deployment contract
+        run: python3 -m unittest discover -s .github/scripts/tests -p test_deploy_image.py -v
       - name: Log in to GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.result == 'success' && needs.changes.outputs.app == 'true'
         uses: docker/login-action@v3
@@ -132,12 +134,12 @@ jobs:
         with:
           context: .
           push: true
-          tags: ghcr.io/kusitms-34th-bunch/bunch_server:${{ github.sha }}
+          tags: ghcr.io/kusitms-34th-bunch/bunch_server:latest
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
       - name: Pull published image on server
-        if: steps.publish.outputs.digest != ''
+        if: steps.publish.outcome == 'success'
         env:
-          APP_IMAGE: ghcr.io/kusitms-34th-bunch/bunch_server@${{ steps.publish.outputs.digest }}
+          APP_IMAGE: ghcr.io/kusitms-34th-bunch/bunch_server:latest
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
           SSH_PASSWORD: ${{ secrets.SSH_PASSWORD }}
