@@ -1,0 +1,57 @@
+package com.bunch.admin.service
+
+import com.bunch.admin.dto.AdminReportDetailResponse
+import com.bunch.admin.dto.AdminReportHistoryResponse
+import com.bunch.bunch.domain.BunchReportReason
+import com.bunch.global.exception.BusinessException
+import com.bunch.global.exception.ErrorCode
+import com.bunch.report.domain.ReportQueryRepository
+import com.bunch.report.domain.ReportTargetType
+import com.bunch.report.dto.ReportTargetKey
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Isolation
+import org.springframework.transaction.annotation.Transactional
+
+@Service
+class AdminReportDetailService(
+    private val reports: ReportQueryRepository,
+    private val targets: AdminReportTargetReader
+) {
+    /**
+     * The detail of the target a report is about (admin specification 9.3.4, 9.3.8, 9.3.11). Any report number of the
+     * target opens it.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    fun detail(reportNo: Long): AdminReportDetailResponse {
+        val key = key(reportNo)
+        val state = reports.findTarget(key) ?: notFound()
+        val summary = state.summary
+        val response = AdminReportDetailResponse(
+            reportNo = summary.reportNo,
+            type = summary.type,
+            status = summary.status,
+            reportCount = summary.reportCount,
+            receivedCount = state.receivedCount,
+            deleted = summary.deleted,
+            latestReport = reports.findReports(key, null).first()
+        )
+
+        return when (summary.type) {
+            ReportTargetType.BUNDLE -> response.copy(bundle = targets.bundle(key, summary))
+            ReportTargetType.BUNCH -> response.copy(bunch = targets.bunch(key, summary))
+            ReportTargetType.COMMENT, ReportTargetType.REPLY ->
+                response.copy(comment = targets.comment(key, summary))
+        }
+    }
+
+    /** The reports of the same target, the latest first (9.3.6, 9.3.10, 9.3.13). */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    fun history(
+        reportNo: Long,
+        reason: BunchReportReason?
+    ): AdminReportHistoryResponse = AdminReportHistoryResponse(reports.findReports(key(reportNo), reason))
+
+    private fun key(reportNo: Long): ReportTargetKey = reports.findTargetKey(reportNo) ?: notFound()
+
+    private fun notFound(): Nothing = throw BusinessException(ErrorCode.RESOURCE_NOT_FOUND)
+}

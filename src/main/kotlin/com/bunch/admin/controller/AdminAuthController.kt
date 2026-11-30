@@ -1,5 +1,6 @@
 package com.bunch.admin.controller
 
+import com.bunch.admin.controller.AdminResponses.noStore
 import com.bunch.admin.dto.AdminLoginRequest
 import com.bunch.admin.dto.AdminLoginResponse
 import com.bunch.admin.dto.AdminProfileResponse
@@ -8,7 +9,6 @@ import com.bunch.global.common.ApiResponse
 import com.bunch.global.security.AdminPrincipal
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid
-import org.springframework.http.CacheControl
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
@@ -45,9 +45,4 @@ class AdminAuthController(
         @AuthenticationPrincipal
         admin: AdminPrincipal
     ): ResponseEntity<ApiResponse<AdminProfileResponse>> = noStore(auth.profile(admin.adminId))
-
-    private fun <T> noStore(data: T): ResponseEntity<ApiResponse<T>> =
-        ResponseEntity.ok()
-            .cacheControl(CacheControl.noStore())
-            .body(ApiResponse.ok(data))
 }
