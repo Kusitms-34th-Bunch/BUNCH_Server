@@ -156,15 +156,10 @@ class ReportSnapshotRepository(
                     'introduction', target.introduction,
                     'visibility', target.visibility,
                     'createdAt', target.created_at,
-                    'memberCount', (SELECT count(*) FROM bunch_memberships ms
-                        JOIN members member ON member.id = ms.member_id
-                        WHERE ms.bunch_id = target.id AND ms.status = 'ACTIVE' AND member.account_status = 'ACTIVE'),
-                    'bundleCount', (SELECT count(*) FROM bundles b
-                        WHERE b.bunch_id = target.id AND b.status = 'PUBLISHED'),
-                    'followerCount', (SELECT count(*) FROM bunch_follows f
-                        WHERE f.followed_bunch_id = target.id AND f.status = 'APPROVED'),
-                    'blockedByCount', (SELECT count(*) FROM bunch_blocks k
-                        WHERE k.blocked_bunch_id = target.id)) END,
+                    'memberCount', ${BunchCountSql.MEMBERS},
+                    'bundleCount', ${BunchCountSql.PUBLISHED_BUNDLES},
+                    'followerCount', ${BunchCountSql.FOLLOWERS},
+                    'blockedByCount', ${BunchCountSql.BLOCKED_BY}) END,
                 :capturedAt, :backfilled
             FROM bunch_profile_reports r
             LEFT JOIN bunches reporter ON reporter.id = r.reporter_bunch_id
