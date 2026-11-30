@@ -11,13 +11,17 @@ compose() {
 compose config --quiet
 # These one-shot validators start no application, storage, or notification service.
 # Bind mounts avoid creating deployment data volumes during CI validation.
-docker run --rm -e MONITORING_ENVIRONMENT=test \
-  -v "$deploy_dir/monitoring/config.alloy:/etc/alloy/config.alloy:ro" \
-  "$(compose config --images alloy)" validate /etc/alloy/config.alloy
+alloy_image=$(compose config --images alloy)
+prometheus_image=$(compose config --images prometheus)
+for config_dir in "$deploy_dir/monitoring" "$deploy_dir/blue-green/monitoring"; do
+  docker run --rm -e MONITORING_ENVIRONMENT=test \
+    -v "$config_dir/config.alloy:/etc/alloy/config.alloy:ro" \
+    "$alloy_image" validate /etc/alloy/config.alloy
+  docker run --rm --entrypoint /bin/promtool \
+    -v "$config_dir/prometheus.yaml:/etc/prometheus/prometheus.yaml:ro" \
+    "$prometheus_image" check config /etc/prometheus/prometheus.yaml
+done
 docker run --rm \
   -v "$deploy_dir/monitoring/loki.yaml:/etc/loki/config.yaml:ro" \
   "$(compose config --images loki)" -config.file=/etc/loki/config.yaml -verify-config=true
-docker run --rm --entrypoint /bin/promtool \
-  -v "$deploy_dir/monitoring/prometheus.yaml:/etc/prometheus/prometheus.yaml:ro" \
-  "$(compose config --images prometheus)" check config /etc/prometheus/prometheus.yaml
 printf '%s\n' 'Monitoring configuration checks passed.'

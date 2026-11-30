@@ -48,7 +48,7 @@ jobs:
             git diff --no-renames --name-only -z "$BASE" "$HEAD" > "$changed"
             while IFS= read -r -d '' path; do
               case "$path" in
-                .github/workflows/ci.yml|deploy/compose.yaml|deploy/.env.example)
+                .github/workflows/ci.yml|deploy/compose.yaml|deploy/.env.example|deploy/blue-green/*)
                   app=true
                   monitoring=true
                   ;;
@@ -120,6 +120,10 @@ jobs:
         run: python3 deploy/monitoring/smoke_test.py
       - name: Test latest image deployment contract
         run: python3 -m unittest discover -s .github/scripts/tests -p test_deploy_image.py -v
+      - name: Test blue-green deployment behavior
+        run: python3 -m unittest discover -s deploy/blue-green -p test_deploy.py -v
+      - name: Test blue-green switching with local HTTP stubs
+        run: python3 deploy/blue-green/smoke_test.py
       - name: Log in to GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.result == 'success' && needs.changes.outputs.app == 'true'
         uses: docker/login-action@v3

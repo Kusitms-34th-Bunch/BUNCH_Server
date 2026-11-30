@@ -21,6 +21,24 @@ BUNCH 단일 운영 서버의 요청 로그·메트릭을 Grafana 대시보드 �
 전송 서버·recording rule·배포 이력 시스템은 두지 않는다.
 외부 HTTPS·호스트 전체·Tunnel·DB/Redis 전용 감시, 고가용성과 분산 추적은 범위 밖이다.
 
+## 선택 적용: 블루그린 배포
+
+기본 Compose와 `deploy/monitoring/`의 수집 설정은 유지한다.
+[블루그린 배포 계약](blue-green-deployment.md)에 따른 overlay에서만
+`deploy/blue-green/monitoring/`의 파일을 기존 Alloy·Prometheus 설정 경로에 마운트한다.
+서버의 기존 환경 파일·자격 증명·프로젝트 이름·모니터링 데이터 볼륨은 바꾸지 않는다.
+
+- Prometheus는 `nginx:8081/actuator/prometheus`에서 활성 슬롯만 수집한다.
+  job `bunch`와 수집 간격 15초를 유지하므로 기존 대시보드·알림을 사용한다.
+  Nginx 관리 포트는 내부 전용이며 공개 API 포트나 Tunnel에 노출하지 않는다.
+- Alloy는 Docker discovery의 `com.docker.compose.project=bunch` 필터를 유지하고,
+  service 라벨을 `app|app_green` 정규식으로 제한하여 두 슬롯의 로그를 수집한다.
+  discovery 갱신 간격은 이 설정에서만 5초다. 다른 프로젝트나 데이터 서비스는 수집하지 않는다.
+- 기존 multiline·structured metadata·Loki 인덱스 라벨 `service / environment`는 유지한다.
+  두 슬롯이 함께 실행되는 동안 후보·drain 중인 앱의 요청 종료 로그도 5xx 집계에 포함된다.
+- 설정 validator 통과는 전환 후 메트릭·양쪽 슬롯 로그 수집의 실행 증거가 아니다.
+  활성 슬롯 전환·rollback 후 수집 확인은 별도 블루그린 통합 검증과 도입 확인에서 수행한다.
+
 ## 앱 관측 계약
 
 - 승인된 의존성은 `spring-boot-starter-actuator`, `micrometer-registry-prometheus`다.
@@ -75,8 +93,9 @@ Discord 전송 시간이 더해진다. `group_wait: 0s`는 추가 묶음 대기�
 10초 내 수신을 보장하지 않는다. 수집이 1분 창보다 늦으면 놓칠 수 있다.
 
 최초 기동은 이미지 pull·컨테이너 준비·Grafana 프로비저닝·Alloy 연결·첫 scrape와 평가까지 필요하다.
-Grafana/Loki가 준비되기 전에는 즉시 탐지할 수 없다. Docker 대상 발견의 기본 갱신 주기는 1분이므로
-앱 컨테이너 재생성 후 새 대상 연결에도 지연이 추가될 수 있다. 앱 수집 중단 탐지에는 다음 scrape까지의 시간,
+Grafana/Loki가 준비되기 전에는 즉시 탐지할 수 없다. Docker 대상 발견은 기본 설정에서 1분,
+블루그린 전용 설정에서 5초 간격으로 갱신하므로 앱 재생성 후 새 대상 연결에도 지연이 추가될 수 있다.
+앱 수집 중단 탐지에는 다음 scrape까지의 시간,
 다음 평가까지의 시간, `for: 1m`과 전송 시간이 더해진다. Prometheus 수집 간격은 15초다.
 기동/규칙 재설정 시 pending 상태가 다시 시작될 수 있어 재기동 직후의 즉시 장애 알림도 보장하지 않는다.
 이 지연 설명은 [Grafana 평가 주기·pending 정의](https://grafana.com/docs/grafana/latest/alerting/fundamentals/alert-rule-evaluation/)와
@@ -123,9 +142,11 @@ python3 deploy/monitoring/smoke_test.py
 DB_URL=jdbc:postgresql://localhost:5432/bunch_test ./gradlew clean build
 ```
 
-- 설정 검사: 비밀값 출력 없는 Compose `config --quiet`, Prometheus·Alloy·Loki 설정과 Grafana 프로비저닝.
+- 설정 검사: 비밀값 출력 없는 기본 Compose `config --quiet`, 기본·블루그린 Prometheus/Alloy 설정과 Loki 설정.
+  overlay 병합은 별도 블루그린 검증에서 검사하며 Grafana 프로비저닝은 아래 smoke에서 확인한다.
 - 로컬 HTTP stub: 실제 Grafana/Loki를 기동해 요청 종료 로그의 5xx 조회와 알림 프로비저닝·전송을 검증.
-  stub는 운영 Discord를 호출하지 않는다. 실행 범위·대기 시간은 테스트 스크립트를 따른다.
+  stub는 운영 Discord를 호출하지 않는다. 이 smoke는 로그를 Loki에 직접 넣고 수집 대상을 치환하므로
+  Alloy의 실제 Docker 로그 수집이나 Nginx 경유 전환은 검증하지 않는다. 실행 범위·대기 시간은 테스트 스크립트를 따른다.
 - 앱 테스트: 관리 포트 분리·health/prometheus만 노출·인증 회귀·JWT 이전 503 요청 종료 로그·MDC 정리·마스킹.
 - 별도 운영 확인: 첫 기동 후 메트릭·로그 조회, 지정 시험 채널의 발생/복구 수신·링크,
   재생성 후 데이터 유지·RAM/디스크 여유. 실제 운영 웹훅 전송은 별도 승인 범위다.
