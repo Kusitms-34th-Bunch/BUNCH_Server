@@ -73,6 +73,8 @@ BUNCH/BUNDLE/COMMENT 신고는 누구의 콘텐츠 노출·집계·접근도 바
 검증 성공 후 입력 target ID로 신고를 저장하며 신고 전용 검사를 일반 조회·쓰기에 사용하지 않는다.
 
 ## V26 신고 이력 보존
+n#255(V60)부터 reporter 번치 FK를 없애 번치를 삭제해도 신고가 남는다. 접수 때 대상 내용을 함께 저장한다
+([신고 기록 보존](report-snapshot.md)). 아래의 CASCADE 설명은 V60 이전의 것이다.
 
 `social_content_reports`는 reporter 번치 FK(CASCADE), 실행 멤버 FK(RESTRICT),
 `target_kind`(BUNDLE/COMMENT)·양수 `target_id`, 사유·상세·검토 상태·검토 시각,
