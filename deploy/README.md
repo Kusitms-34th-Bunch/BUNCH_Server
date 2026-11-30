@@ -10,7 +10,7 @@
   서버에서 이미지를 받을 때 기존 SSH Secrets와 Actions의 `GITHUB_TOKEN`을 사용한다.
 - #226을 먼저 반영하고 #225를 함께 적용한다. 현재 V53에서 R2 V55와 사진 원본 크기 V56으로 넘어간다.
   #217을 나중에 반영할 경우 아직 적용하지 않은 V54의 번호를 V56 이후로 조정하고 width·height 컬럼의 중복 추가를 제거한다.
-  두 `.env`의 `APP_IMAGE`에는 CI 요약의 같은 GHCR digest를 입력한다.
+  기존 서버 `.env`는 유지하고 배포 명령에서 `APP_IMAGE=ghcr.io/kusitms-34th-bunch/bunch_server:latest`를 지정한다.
 - 현재 홈 Compose·환경 파일·실행 이미지 digest·마운트·볼륨을 확인하고 복구할 수 있게 보관한다.
   DB dump와 Redis 볼륨(AOF 포함)은 별도 저장소에 보관하고 별도 DB/Redis에서 복구를 시험한다.
   기존 Redis의 일관된 전체 볼륨 백업은 쓰기를 멈추고 Redis를 정지한 시점에 확보한다.
@@ -81,24 +81,28 @@ CREATE DATABASE bunch OWNER bunch;
 \quit
 ```
 
-`\password bunch`에는 운영 `.env`의 `DB_PASSWORD`를 입력한다. 이후 `docker compose up -d --pull never --no-deps app`을 실행한다.
+`\password bunch`에는 운영 `.env`의 `DB_PASSWORD`를 입력한다. 이후 `APP_IMAGE=ghcr.io/kusitms-34th-bunch/bunch_server:latest docker compose up -d --pull always --no-deps --wait --wait-timeout 180 app`을 실행한다.
 기존 데이터가 보이거나 예상 외 볼륨에 연결됐다면 공개를 중단하고 마운트부터 확인한다.
 
 ## 4. 이후 앱 배포와 복구
 
-대상 디렉터리 `~/dev` 또는 `~/prod`에서 `.env`의 `APP_IMAGE`에 승인된 GHCR digest를 지정한다.
-이미지는 새 main CI가 서버에 내려받는다.
+main CI는 공용 `:latest` 이미지를 게시하고 기존 Actions 인증으로 서버에 내려받는다.
+대상 디렉터리 `~/dev` 또는 `~/prod`에서 앱을 기동하면 `pull_policy: always`로 최신 이미지를 자동으로 받는다.
+서버의 `.env`와 나머지 환경 설정은 그대로 사용하고, 배포 명령에서 앱 이미지만 `latest`로 지정한다.
 
 ```bash
 docker compose config --quiet
-docker image inspect "$(docker compose config --images app)" >/dev/null
-docker compose up -d --pull never --no-deps app
+APP_IMAGE=ghcr.io/kusitms-34th-bunch/bunch_server:latest docker compose up -d --pull always --no-deps --wait --wait-timeout 180 app
 ```
 
-앱 관리 포트의 내부 `/actuator/health`와 해당 도메인으로 배포를 확인한다.
+Docker가 컨테이너 내부 `8081/actuator/health`를 15초마다 검사한다. 시작 유예는 60초,
+검사 timeout은 5초이며 연속 3회 실패하면 unhealthy가 된다. `--wait`는 healthy까지 기다리고
+180초 안에 정상화되지 않으면 배포 명령을 실패시킨다.
+이후 해당 도메인의 실제 응답을 확인한다.
 모니터링 설정은 `~/monitoring`에서 관리하고 `~/prod`에서 해당 서비스만 재생성한다.
 
-실패 시 쓰기를 멈추고 이전 이미지·설정·연결을 확인한다. 기존 볼륨을 홈 프로젝트로 되돌릴 때는 먼저
+실패 시 쓰기를 멈추고 이전 이미지·설정·연결을 확인한다. `latest`는 바뀔 수 있으므로
+복구에는 사전에 기록한 이전 이미지 digest를 지정하고 `--pull never`로 앱을 기동한다. 기존 볼륨을 홈 프로젝트로 되돌릴 때는 먼저
 개발 DB·Redis를 정지한다. V55 이후에는 구버전 이미지뿐 아니라 전환 직전 DB 백업 복구가 필요하다.
 운영에 이미 새 쓰기를 허용했다면 운영 서비스와 데이터를 보존한 상태에서 복구를 조율한다.
 이전 과정에서는 서비스 이름을 지정해 정지·기동한다.
