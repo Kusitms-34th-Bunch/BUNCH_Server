@@ -528,7 +528,7 @@ class SocialContentReportIntegrationTest : BunchIntegrationSupport() {
     }
 
     @Test
-    fun `actual soft or hard deletion retains report history without creating hides until reporter deletion`() {
+    fun `deleting a target or the reporting bunch retains report history without creating hides`() {
         val owner = member()
         val bundle = published(owner, publicBunch(owner))
         val root = write(owner, bundle.id)
@@ -543,7 +543,8 @@ class SocialContentReportIntegrationTest : BunchIntegrationSupport() {
         assertThat(count("social_content_reports")).isEqualTo(2)
         assertThat(count("feed_content_hides")).isZero()
         jdbc.update("DELETE FROM bunches WHERE id = ?", reporter)
-        assertThat(count("social_content_reports")).isZero()
+        // The reports stay when the bunch that reported is deleted (#255).
+        assertThat(count("social_content_reports")).isEqualTo(2)
         assertThat(count("feed_content_hides")).isZero()
     }
 
