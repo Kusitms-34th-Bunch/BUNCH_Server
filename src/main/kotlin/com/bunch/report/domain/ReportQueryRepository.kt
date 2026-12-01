@@ -150,7 +150,8 @@ class ReportQueryRepository(
     private companion object {
         // A target has the state of its reports that are not handled first, then of those being looked at, and else
         // that of the report handled last. The one-line introduction of a bunch is that of the latest report
-        // (9.3.3 logic 5); what else is shown is what there is now, and the stored value when it is gone.
+        // (9.3.3 logic 5); what else is shown is what there is now, and the stored value when it is gone. A comment its
+        // writer deleted is gone too: who wrote it is shown as it was when reported.
         const val VIEWS = """
             WITH reports AS (
                 SELECT s.id AS report_no, r.target_kind AS kind, r.target_id, r.reason, r.detail, r.status,
@@ -184,12 +185,15 @@ class ReportQueryRepository(
                     END AS type,
                     CASE
                         WHEN t.kind <> 'COMMENT' THEN NULL
-                        WHEN c.id IS NOT NULL THEN writer_member.nickname
+                        WHEN c.id IS NOT NULL AND c.deleted_at IS NULL THEN writer_member.nickname
                         ELSE stored.nickname
                     END AS author_nickname,
                     CASE t.kind
                         WHEN 'BUNDLE' THEN coalesce(owner.name, s.target_bunch_name)
-                        WHEN 'COMMENT' THEN coalesce(writer.name, s.target_bunch_name)
+                        WHEN 'COMMENT' THEN CASE
+                            WHEN c.deleted_at IS NULL THEN coalesce(writer.name, s.target_bunch_name)
+                            ELSE s.target_bunch_name
+                        END
                         ELSE coalesce(target.name, s.target_bunch_name)
                     END AS bunch_name,
                     CASE t.kind

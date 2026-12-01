@@ -102,11 +102,25 @@ class AdminReportTargetReader(
         val now = targets.findComment(key.targetId) ?: return storedComment(summary)
         val parent = now.parentId?.let(targets::findComment)
         val line = targets.findBundleLine(now.bundleId)
-        // A comment its writer deleted keeps no text, so the stored one of the latest report is shown (9.3.3).
-        val stored = content(stored(summary))
+        // A comment its writer deleted is shown as it was when reported, from the latest snapshot (9.3.3).
+        val stored = stored(summary)
+        val content = content(stored)
+        val parentNode = content.path("parent")
         val comments = listOfNotNull(
-            parent?.let { view(it, ReportTargetType.COMMENT, stored.path("parent").text("text"), reported = false) },
-            view(now, summary.type, stored.text("text"), reported = true)
+            parent?.let {
+                val kept = StoredComment(
+                    parentNode.text("text"),
+                    stored.nicknames("PARENT_AUTHOR").firstOrNull(),
+                    parentNode.text("bunchName")
+                )
+                view(it, ReportTargetType.COMMENT, kept, reported = false)
+            },
+            view(
+                now,
+                summary.type,
+                StoredComment(content.text("text"), stored.nicknames("AUTHOR").firstOrNull(), stored?.targetBunchName),
+                reported = true
+            )
         )
 
         return AdminCommentTarget(
@@ -119,22 +133,18 @@ class AdminReportTargetReader(
     private fun view(
         row: CommentRow,
         type: ReportTargetType,
-        storedText: String?,
+        kept: StoredComment,
         reported: Boolean
-    ): AdminComment {
-        val content = if (row.deleted) storedText else row.content
-
-        return AdminComment(
-            type = type,
-            authorNickname = row.authorNickname,
-            authorImageUrl = imageUrls.profile(row.authorImageKey),
-            bunchName = row.bunchName,
-            createdAt = row.createdAt,
-            content = content,
-            reported = reported,
-            deleted = row.deleted
-        )
-    }
+    ) = AdminComment(
+        type = type,
+        authorNickname = if (row.deleted) kept.authorNickname else row.authorNickname,
+        authorImageUrl = imageUrls.profile(row.authorImageKey),
+        bunchName = if (row.deleted) kept.bunchName else row.bunchName,
+        createdAt = row.createdAt,
+        content = if (row.deleted) kept.text else row.content,
+        reported = reported,
+        deleted = row.deleted
+    )
 
     // The comment is gone with its bundle: everything comes from the stored snapshot.
     private fun storedComment(summary: ReportSummary): AdminCommentTarget {
@@ -197,6 +207,13 @@ class AdminReportTargetReader(
     private fun JsonNode.number(field: String): Int? = path(field).takeIf { it.isNumber }?.asInt()
 
     private fun JsonNode.time(field: String): Instant? = text(field)?.let { OffsetDateTime.parse(it).toInstant() }
+
+    /** What the snapshot keeps of a comment. */
+    private data class StoredComment(
+        val text: String?,
+        val authorNickname: String?,
+        val bunchName: String?
+    )
 
     private companion object {
         const val THUMBNAILS = 4
