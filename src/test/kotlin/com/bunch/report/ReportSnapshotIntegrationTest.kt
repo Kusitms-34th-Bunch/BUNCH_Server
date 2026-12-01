@@ -10,7 +10,6 @@ import com.bunch.bundle.domain.BundleRepository
 import com.bunch.bundle.domain.BundleStatus
 import com.bunch.member.service.MemberWithdrawalService
 import com.bunch.report.service.ReportSnapshotBackfill
-import com.bunch.report.service.ReportSnapshotRecorder
 import com.bunch.social.dto.CreateSocialCommentRequest
 import com.bunch.social.dto.SocialContentReportRequest
 import com.bunch.social.service.SocialCommentService
@@ -43,9 +42,6 @@ class ReportSnapshotIntegrationTest : BunchIntegrationSupport() {
 
     @Autowired
     private lateinit var bundles: BundleRepository
-
-    @Autowired
-    private lateinit var recorder: ReportSnapshotRecorder
 
     @Autowired
     private lateinit var backfill: ReportSnapshotBackfill
@@ -154,7 +150,7 @@ class ReportSnapshotIntegrationTest : BunchIntegrationSupport() {
     }
 
     @Test
-    fun `forgetting a member removes their nickname and comment text and keeps the report`() {
+    fun `a withdrawal removes the nickname from a snapshot and keeps the reported text`() {
         val owner = member()
         val bundle = published(owner, publicBunch(owner))
         val author = member()
@@ -164,10 +160,10 @@ class ReportSnapshotIntegrationTest : BunchIntegrationSupport() {
         publicBunch(actor)
         val report = contentReports.comment(actor, bundle.id, comment, reason()).reportId
 
-        transaction.executeWithoutResult { recorder.forgetMember(author) }
+        withdrawal.withdraw(author)
 
         val snapshot = snapshot("content_report_id", report)
-        assertThat(content(snapshot).has("text")).isFalse()
+        assertThat(content(snapshot)["text"].asText()).isEqualTo("탈퇴할 사람의 댓글")
         assertThat(nicknames(snapshot)["AUTHOR"]).isNull()
         assertThat(nicknames(snapshot)["REPORTER"]).isNotNull()
         assertThat(members(snapshot)).contains("AUTHOR" to author)
@@ -193,7 +189,7 @@ class ReportSnapshotIntegrationTest : BunchIntegrationSupport() {
     }
 
     @Test
-    fun `a fill that runs while a member withdraws keeps nothing of that member`() {
+    fun `a fill that runs while a member withdraws keeps no nickname of that member`() {
         val owner = member()
         val bundle = published(owner, publicBunch(owner))
         val author = member()
@@ -228,7 +224,6 @@ class ReportSnapshotIntegrationTest : BunchIntegrationSupport() {
         }
 
         val snapshot = snapshot("content_report_id", report)
-        assertThat(content(snapshot).toString()).doesNotContain("탈퇴할 사람의 댓글")
         assertThat(nicknames(snapshot)["AUTHOR"]).isNull()
     }
 

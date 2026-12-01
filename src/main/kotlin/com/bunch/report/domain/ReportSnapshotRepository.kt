@@ -50,12 +50,9 @@ class ReportSnapshotRepository(
         jdbc.update(PROFILE_MEMBERS, MapSqlParameterSource("reportId", reportId))
     }
 
-    /** Removes the nickname of the member and the text of the comments they wrote. */
+    /** Removes the nickname of the member. The text of what they wrote stays, as the ground of the reports. */
     fun forgetMember(memberId: Long) {
-        val parameters = MapSqlParameterSource("memberId", memberId)
-        jdbc.update(FORGET_COMMENT, parameters)
-        jdbc.update(FORGET_PARENT_COMMENT, parameters)
-        jdbc.update(FORGET_NICKNAME, parameters)
+        jdbc.update(FORGET_NICKNAME, MapSqlParameterSource("memberId", memberId))
     }
 
     fun findContentReportsWithoutSnapshot(): List<Long> =
@@ -200,17 +197,6 @@ class ReportSnapshotRepository(
             WHERE r.id = :reportId
             ORDER BY m.id
             FOR SHARE OF m"""
-
-        const val FORGET_COMMENT = """
-            UPDATE report_snapshots SET content = content - 'text'
-            WHERE target_kind = 'COMMENT' AND id IN (
-                SELECT snapshot_id FROM report_snapshot_members WHERE member_id = :memberId AND role = 'AUTHOR')"""
-
-        const val FORGET_PARENT_COMMENT = """
-            UPDATE report_snapshots SET content = content #- '{parent,text}'
-            WHERE target_kind = 'COMMENT' AND id IN (
-                SELECT snapshot_id FROM report_snapshot_members
-                WHERE member_id = :memberId AND role = 'PARENT_AUTHOR')"""
 
         const val FORGET_NICKNAME = "UPDATE report_snapshot_members SET nickname = NULL WHERE member_id = :memberId"
 

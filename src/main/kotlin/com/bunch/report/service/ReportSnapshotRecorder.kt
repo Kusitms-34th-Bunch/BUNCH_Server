@@ -45,8 +45,8 @@ class ReportSnapshotRecorder(
     }
 
     /**
-     * Removes what is of a member who withdraws: their nickname and the text of the comments they wrote, as the
-     * withdrawal removes both from the service. The reports and the numbers stay.
+     * Removes the nickname of a member who withdraws, as the account loses it. The text of the comments they wrote
+     * is kept as the ground of the reports. The reports and the numbers stay.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     fun forgetMember(memberId: Long) {
