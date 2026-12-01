@@ -1,6 +1,7 @@
 package com.bunch.admin.dto
 
 import com.bunch.report.domain.ModerationActionType
+import com.bunch.report.domain.SuspensionPeriod
 import com.bunch.report.domain.ReportStatus
 import com.bunch.report.domain.ReportTargetType
 import com.bunch.report.dto.ModerationEntry
@@ -20,10 +21,12 @@ data class AdminPendingReportResponse(
     val count: Long
 )
 
-/** What to do with a reported bundle, comment or reply, and a memo only administrators see. */
+/** What to do with a reported bundle, comment, reply or bunch, and a memo only administrators see. */
 data class AdminReportActionRequest(
     val action: ModerationActionType,
-    val memo: String? = null
+    val memo: String? = null,
+    // How long to suspend the bunch for; only with [ModerationActionType.SUSPEND] (9.3.12).
+    val period: SuspensionPeriod? = null
 )
 
 data class AdminReportHistoryResponse(
@@ -56,7 +59,9 @@ data class AdminBundleTarget(
     val participantNicknames: List<String?>,
     val photoCount: Int?,
     val thumbnailUrls: List<String>,
-    val hidden: Boolean
+    val hidden: Boolean,
+    // The suspension the bunch of the bundle is under.
+    val suspension: AdminSuspension?
 )
 
 data class AdminCommentTarget(
@@ -97,5 +102,18 @@ data class AdminBunchTarget(
     val bundleCount: Int?,
     val followerCount: Int?,
     val blockedByCount: Int?,
-    val mainAdminNickname: String?
+    val mainAdminNickname: String?,
+    val suspension: AdminSuspension?
+)
+
+/** A suspension a bunch is under. [endsAt] is null for one for good. */
+data class AdminSuspension(
+    val period: SuspensionPeriod,
+    val startedAt: Instant,
+    val endsAt: Instant?
+)
+
+/** How many more reports a suspension would close, for the dialog that asks to be sure (9.3.18). */
+data class AdminSuspensionPreviewResponse(
+    val bulkCount: Int
 )

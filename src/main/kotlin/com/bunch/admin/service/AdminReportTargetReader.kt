@@ -5,7 +5,9 @@ import com.bunch.admin.dto.AdminBundleLine
 import com.bunch.admin.dto.AdminBundleTarget
 import com.bunch.admin.dto.AdminComment
 import com.bunch.admin.dto.AdminCommentTarget
+import com.bunch.admin.dto.AdminSuspension
 import com.bunch.global.image.ImageUrls
+import com.bunch.report.domain.BunchSuspensionRepository
 import com.bunch.report.domain.ReportTargetRepository
 import com.bunch.report.domain.ReportTargetType
 import com.bunch.report.dto.CommentRow
@@ -16,6 +18,7 @@ import com.bunch.report.dto.StoredSnapshot
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.springframework.stereotype.Component
+import java.time.Clock
 import java.time.Instant
 import java.time.OffsetDateTime
 
@@ -26,8 +29,10 @@ import java.time.OffsetDateTime
 @Component
 class AdminReportTargetReader(
     private val targets: ReportTargetRepository,
+    private val suspensions: BunchSuspensionRepository,
     private val imageUrls: ImageUrls,
-    private val mapper: ObjectMapper
+    private val mapper: ObjectMapper,
+    private val clock: Clock
 ) {
     fun bundle(
         key: ReportTargetKey,
@@ -43,7 +48,8 @@ class AdminReportTargetReader(
                 participantNicknames = targets.findParticipantNicknames(key.targetId),
                 photoCount = now.photoCount,
                 thumbnailUrls = targets.findPhotoKeys(key.targetId, THUMBNAILS).map(imageUrls::thumbnail),
-                hidden = now.hidden
+                hidden = now.hidden,
+                suspension = suspension(now.bunchId)
             )
         }
         val stored = stored(summary)
@@ -57,7 +63,8 @@ class AdminReportTargetReader(
             participantNicknames = stored.nicknames("PARTICIPANT"),
             photoCount = content.number("photoCount"),
             thumbnailUrls = emptyList(),
-            hidden = false
+            hidden = false,
+            suspension = null
         )
     }
 
@@ -77,7 +84,8 @@ class AdminReportTargetReader(
                 bundleCount = now.bundleCount,
                 followerCount = now.followerCount,
                 blockedByCount = now.blockedByCount,
-                mainAdminNickname = now.mainAdminNickname
+                mainAdminNickname = now.mainAdminNickname,
+                suspension = suspension(key.targetId)
             )
         }
         val stored = stored(summary)
@@ -93,7 +101,8 @@ class AdminReportTargetReader(
             bundleCount = content.number("bundleCount"),
             followerCount = content.number("followerCount"),
             blockedByCount = content.number("blockedByCount"),
-            mainAdminNickname = stored.nicknames("MAIN_ADMIN").firstOrNull()
+            mainAdminNickname = stored.nicknames("MAIN_ADMIN").firstOrNull(),
+            suspension = null
         )
     }
 
@@ -208,6 +217,9 @@ class AdminReportTargetReader(
             hidden = false
         )
     }
+
+    private fun suspension(bunchId: Long): AdminSuspension? =
+        suspensions.findActive(bunchId, clock.instant())?.let { AdminSuspension(it.period, it.startedAt, it.endsAt) }
 
     private fun stored(summary: ReportSummary): StoredSnapshot? = targets.findSnapshot(summary.reportNo)
 
