@@ -91,7 +91,9 @@ data class BunchHomeResponse(
     val canViewBundles: Boolean,
     val canViewMembers: Boolean,
     val canViewRelations: Boolean,
-    val isCurrentBunch: Boolean
+    val isCurrentBunch: Boolean,
+    // Only for a member of the bunch, while it is suspended.
+    val suspension: BunchSuspensionNotice?
 )
 
 data class BunchProfileRequest(
