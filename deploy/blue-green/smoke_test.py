@@ -51,6 +51,10 @@ if startup_delay.exists():
     time.sleep(float(startup_delay.read_text()))
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
+        # Match Tomcat's rejection of Docker service names such as app_green as Host.
+        if '_' in self.headers.get('Host', ''):
+            self.send_error(400)
+            return
         if self.path == '/slow':
             Path('/control/slow-started').write_text(slot)
             deadline = time.monotonic() + 20

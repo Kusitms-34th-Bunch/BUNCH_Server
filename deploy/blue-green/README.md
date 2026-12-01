@@ -1,7 +1,7 @@
 # 블루그린 배포 실행
 
 동작·실패 처리·제약은 [배포 계약](../../docs/specs/blue-green-deployment.md)을 따른다.
-기존 서버의 Compose와 `.env`를 사용하며 아래 예시는 운영 `~/prod` 기준이다.
+기존 서버의 Compose와 `.env`를 사용한다. 아래 예시는 운영 `~/prod` 기준이며 개발은 `~/dev`에서 같은 절차를 수행한다.
 
 ## 최초 도입
 
@@ -25,13 +25,13 @@
    ```
 
    실패하면 기존 앱·Tunnel을 유지하고 Nginx 상태를 확인한다. active.conf가 있으면 init을 반복하지 않는다.
-4. Cloudflare에서 운영 API와 같은 앱을 가리키는 모든 별칭의 Service를 `http://nginx:8080`으로 변경한다.
+4. Cloudflare에서 해당 환경 API와 같은 앱을 가리키는 모든 별칭의 Service를 `http://nginx:8080`으로 변경한다.
    공개 응답의 `X-Bunch-Proxy: blue-green`, 실제 API·업로드·WebSocket 재연결을 확인한다.
    DNS·hostname·Grafana 대상·Tunnel token은 유지하고 `8081`은 공개하지 않는다.
    모든 경로를 확인한 뒤에만 다음 파일을 만든다. 경로를 app으로 되돌리면 이 파일도 제거한다.
 
    ```bash
-   touch ~/prod/.blue-green/tunnel-ready
+   touch .blue-green/tunnel-ready
    ```
 
 5. 운영 모니터링이 있을 때만 수집 설정을 적용한다.
@@ -48,8 +48,9 @@
 
 ## 배포와 복구
 
-최초 도입 후 앱 이미지 빌드 입력이 바뀐 main push만 운영 앱을 자동 전환한다.
-배포 코드·테스트만 바뀌면 검증만 수행한다. 수동 배포는 GHCR 읽기 인증이 유효한 세션에서 실행한다.
+최초 도입 후 앱 이미지 빌드 입력이 바뀐 dev/main push는 각각 `~/dev`·`~/prod`에 실제 배포한다.
+CI는 latest·전체 SHA 태그를 게시하고 해당 실행의 커밋 SHA 이미지로 전환한다.
+배포 코드·테스트만 바뀌면 검증만 수행한다. 수동 배포는 GHCR 읽기 인증이 유효한 세션에서 실행하며 기본 이미지는 latest다.
 
 ```bash
 cd ~/prod
@@ -57,13 +58,14 @@ python3 ~/bunch-deploy/blue-green/deploy.py deploy
 python3 ~/bunch-deploy/blue-green/deploy.py rollback
 ```
 
-특정 릴리스 복구는 GHCR 읽기 인증 후 전체 40자리 커밋 SHA를 지정한다.
+특정 릴리스 배포·복구는 GHCR 읽기 인증 후 전체 40자리 커밋 SHA를 지정한다.
 
 ```bash
+python3 ~/bunch-deploy/blue-green/deploy.py deploy --sha <40자리-커밋-SHA>
 python3 ~/bunch-deploy/blue-green/deploy.py rollback --sha <40자리-커밋-SHA>
 ```
 
-SHA 복구는 실제 게시된 태그에만 가능하며, 도입 전 원래 blue는 보존 컨테이너 rollback을 사용한다.
+SHA 지정은 실제 게시된 태그에만 가능하며, 도입 전 원래 blue는 보존 컨테이너 rollback을 사용한다.
 
 인자 없는 rollback은 남겨 둔 직전 컨테이너를 사용하므로 다음 배포가 해당 슬롯을 교체하기 전까지만 가능하다.
 복구 후 공개 API와 모니터링을 확인한다. 이미지 복구는 Flyway를 되돌리지 않는다.
