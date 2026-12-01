@@ -408,6 +408,7 @@ Feed·팔로우·좋아요·댓글·신고·차단은 **UT 이후 전시회 전�
 - **이력·알림:** 신고 이력은 보존하고, 검토 결과·삭제 조치 알림 및 신고자 결과 통지를 만들지 않습니다. V52는 파생된 non-null reporter 숨김을 제거하고 전역 COMMENT 숨김을 실제 soft delete로 변환·제거합니다. 기존 null 전역 BUNCH/BUNDLE 숨김은 변경 없이 과거 호환만 유지합니다. 상세 계약은 [신고 Spec](specs/feed-reports.md)을 따릅니다.
 - **어드민(#253~):** 위의 "관리자 인증·HTTP API·화면은 추가하지 않는다"는 #91 신고 접수 범위다. BUNCH Admin의 로그인·세션은 [어드민 로그인 Spec](specs/admin-auth.md)이 대체한다.
 - **어드민 댓글 처리(#262):** 위 「운영 검토 후 삭제」의 「새 숨김으로 대체하지 않는다」는 [신고 처리 Spec](specs/admin-report-action.md)의 숨김·해제가 대체한다.
+- **어드민 번들 처리(#264):** 같은 문단의 번들 처리에도 [신고 처리 Spec](specs/admin-report-action.md)의 숨김·해제가 추가된다.
 - App Store 규정상 앱 안에 공개 연락처(문의 채널)도 필요합니다. (CS = 카카오톡 오픈채팅방)
 
 ### 차단 (앱 출시 필수)

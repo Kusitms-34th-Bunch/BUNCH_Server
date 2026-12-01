@@ -1,5 +1,7 @@
 # 피드 공통 서버·DB 계약
 
+#264부터 운영자가 숨긴 번들은 그 번치에서만 발행 번들로 조회된다(`PUBLISHED_ACCESS`, [신고 처리](admin-report-action.md)).
+
 이슈 #87(A)·#95(B), FEED-01·FEED-06. 정책과 6장 기능 색인은 [feed](feed.md)를 따른다.
 공통 접근 경계와 실제 `GET /api/v1/feed` 조립 계약이다.
 소셜·광고·장소의 쓰기 API는 기능별 Spec을 따른다.

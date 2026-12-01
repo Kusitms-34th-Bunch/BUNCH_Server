@@ -8,7 +8,8 @@ data class BundleTargetRow(
     val publishedAt: Instant?,
     val bunchName: String,
     val bunchImageKey: String?,
-    val photoCount: Int
+    val photoCount: Int,
+    val hidden: Boolean
 )
 
 /** A comment or reply as it is now. */

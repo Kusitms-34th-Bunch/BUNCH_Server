@@ -20,7 +20,7 @@ data class AdminPendingReportResponse(
     val count: Long
 )
 
-/** What to do with a reported comment, and a memo only administrators see. */
+/** What to do with a reported bundle, comment or reply, and a memo only administrators see. */
 data class AdminReportActionRequest(
     val action: ModerationActionType,
     val memo: String? = null
@@ -53,7 +53,8 @@ data class AdminBundleTarget(
     val publishedAt: Instant?,
     val participantNicknames: List<String?>,
     val photoCount: Int?,
-    val thumbnailUrls: List<String>
+    val thumbnailUrls: List<String>,
+    val hidden: Boolean
 )
 
 data class AdminCommentTarget(
