@@ -22,6 +22,7 @@
 개발 앱은 Docker 로그와 내부 health로 확인한다.
 
 GitHub Actions는 main에서 검증한 이미지를 GHCR에 게시하고 서버에서 받는다.
-초기 배포는 두 환경에 같은 이미지 digest를 수동 적용한다.
+두 환경은 공용 `latest`를 사용하며 앱 기동 시 항상 최신 이미지를 pull한다.
+Docker healthcheck가 내부 Actuator를 검사하고 배포 명령은 healthy를 기다린다.
 운영을 먼저 전환하고 기존 사진 이전·개발 앱 기동과 개발 DNS 연결은 이후에 진행한다.
 서비스 중지·데이터 이전·운영 공개 순서는 [배포 안내](../../deploy/README.md)를 따른다.

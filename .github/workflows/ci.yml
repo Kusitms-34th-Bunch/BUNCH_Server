@@ -22,6 +22,7 @@ jobs:
     outputs:
       app: ${{ steps.paths.outputs.app }}
       monitoring: ${{ steps.paths.outputs.monitoring }}
+      deployment: ${{ steps.paths.outputs.deployment }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,9 +37,11 @@ jobs:
           set -euo pipefail
           app=false
           monitoring=false
+          deployment=false
           if [[ "$BASE" =~ ^0+$ ]]; then
             app=true
             monitoring=true
+            deployment=true
           else
             if [[ "$EVENT_NAME" == 'pull_request' ]]; then
               BASE=$(git merge-base "$BASE" "$HEAD")
@@ -48,12 +51,18 @@ jobs:
             git diff --no-renames --name-only -z "$BASE" "$HEAD" > "$changed"
             while IFS= read -r -d '' path; do
               case "$path" in
+                *.md)
+                  ;;
                 .github/workflows/ci.yml|deploy/compose.yaml|deploy/.env.example)
                   app=true
                   monitoring=true
+                  deployment=true
                   ;;
                 src/*|gradle/*|gradlew|gradlew.bat|build.gradle.kts|settings.gradle.kts|gradle.properties|Dockerfile|.dockerignore)
                   app=true
+                  ;;
+                .github/scripts/deploy_blue_green.sh|.github/scripts/tests/test_deploy_image.py|deploy/blue-green/*)
+                  deployment=true
                   ;;
                 deploy/monitoring/*)
                   monitoring=true
@@ -63,10 +72,11 @@ jobs:
           fi
           echo "app=$app" >> "$GITHUB_OUTPUT"
           echo "monitoring=$monitoring" >> "$GITHUB_OUTPUT"
+          echo "deployment=$deployment" >> "$GITHUB_OUTPUT"
 
   build:
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app != 'false' || needs.changes.outputs.monitoring != 'false') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app != 'false' || needs.changes.outputs.monitoring != 'false' || needs.changes.outputs.deployment != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -118,6 +128,12 @@ jobs:
       - name: Test Grafana and Loki with local HTTP stubs
         if: needs.changes.result != 'success' || needs.changes.outputs.monitoring != 'false'
         run: python3 deploy/monitoring/smoke_test.py
+      - name: Test latest image deployment contract
+        run: python3 -m unittest discover -s .github/scripts/tests -p test_deploy_image.py -v
+      - name: Test blue-green deployment behavior
+        run: python3 -m unittest discover -s deploy/blue-green -p test_deploy.py -v
+      - name: Test blue-green switching with local HTTP stubs
+        run: python3 deploy/blue-green/smoke_test.py
       - name: Log in to GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.result == 'success' && needs.changes.outputs.app == 'true'
         uses: docker/login-action@v3
@@ -132,12 +148,16 @@ jobs:
         with:
           context: .
           push: true
-          tags: ghcr.io/kusitms-34th-bunch/bunch_server:${{ github.sha }}
-          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          tags: |
+            ghcr.io/kusitms-34th-bunch/bunch_server:latest
+            ghcr.io/kusitms-34th-bunch/bunch_server:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
       - name: Pull published image on server
-        if: steps.publish.outputs.digest != ''
+        if: steps.publish.outcome == 'success'
         env:
-          APP_IMAGE: ghcr.io/kusitms-34th-bunch/bunch_server@${{ steps.publish.outputs.digest }}
+          APP_IMAGE: ghcr.io/kusitms-34th-bunch/bunch_server:latest
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
           SSH_PASSWORD: ${{ secrets.SSH_PASSWORD }}
@@ -147,15 +167,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y sshpass
-          printf '%s' "$GITHUB_TOKEN" |
-            sshpass -d 3 ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 \
-              -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" "
-                set -eu
-                export DOCKER_CONFIG=\$(mktemp -d)
-                trap 'rm -r -- \"\$DOCKER_CONFIG\"' EXIT
-                docker login ghcr.io -u '$GITHUB_ACTOR' --password-stdin
-                docker pull '$APP_IMAGE'
-              " 3<<< "$SSH_PASSWORD"
+          bash .github/scripts/deploy_blue_green.sh
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
