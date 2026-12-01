@@ -89,8 +89,6 @@ class AdminBundleReportActionIntegrationTest : BunchIntegrationSupport() {
         assertThat(listedFor(scene.reporter, scene)).isEmpty()
         assertThat(listedFor(scene.mate, scene)).containsExactly(scene.bundle)
         assertError(ErrorCode.RESOURCE_NOT_FOUND) { access.readPublishedBundle(scene.reporter, scene.bundle) }
-        // Also its bunch does not report it again.
-        assertError(ErrorCode.RESOURCE_NOT_FOUND) { contentReports.bundle(scene.mate, scene.bundle, reason()) }
         val detail = detail(number)
         assertThat(detail["status"].asText()).isEqualTo("ACTIONED")
         assertThat(detail["bundle"]["hidden"].asBoolean()).isTrue()
@@ -104,6 +102,22 @@ class AdminBundleReportActionIntegrationTest : BunchIntegrationSupport() {
         assertThat(detail(number)["status"].asText()).isEqualTo("ACTIONED")
         assertThat(detail(number)["actions"].map { it["action"].asText() }).containsExactly("UNHIDE", "HIDE")
         unhide(number).expectError(ErrorCode.REPORT_STATE_CONFLICT)
+    }
+
+    @Test
+    fun `a new report of a hidden bundle brings it back to the received ones`() {
+        val scene = scene()
+        report(scene)
+        act(number(), "HIDE").andExpect(status().isOk)
+
+        // Its bunch still sees it and can report it (9.3.3 logic 4).
+        contentReports.bundle(scene.mate, scene.bundle, reason())
+
+        val number = number()
+        assertThat(detail(number)["status"].asText()).isEqualTo("RECEIVED")
+        assertThat(detail(number)["receivedCount"].asInt()).isEqualTo(1)
+        act(number, "DISMISS").andExpect(status().isOk)
+        assertThat(detail(number)["bundle"]["hidden"].asBoolean()).isTrue()
     }
 
     @Test
