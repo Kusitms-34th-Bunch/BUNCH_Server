@@ -54,5 +54,6 @@ enum class ErrorCode(
     PHOTO_BATCH_LIMIT_EXCEEDED("PHOTO_003", "error.photo_batch_limit_exceeded", 409),
     PHOTO_SELECTION_CHANGED("PHOTO_004", "error.photo_selection_changed", 409),
     RATE_LIMITED("REQUEST_002", "error.rate_limited", 429),
-    ADMIN_LOGIN_FAILED("ADMIN_001", "error.admin_login_failed", 401)
+    ADMIN_LOGIN_FAILED("ADMIN_001", "error.admin_login_failed", 401),
+    REPORT_STATE_CONFLICT("ADMIN_002", "error.report_state_conflict", 409)
 }

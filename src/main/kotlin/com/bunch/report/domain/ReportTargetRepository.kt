@@ -4,6 +4,7 @@ import com.bunch.report.dto.BunchTargetRow
 import com.bunch.report.dto.BundleLineRow
 import com.bunch.report.dto.BundleTargetRow
 import com.bunch.report.dto.CommentRow
+import com.bunch.report.dto.SnapshotMember
 import com.bunch.report.dto.StoredSnapshot
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
@@ -53,8 +54,8 @@ class ReportTargetRepository(
     ) { row, _ -> row.getString("object_key") }
 
     fun findComment(commentId: Long): CommentRow? = jdbc.query(
-        """SELECT c.id, c.bundle_id, c.parent_id, m.nickname, a.object_key,
-                coalesce(writer.name, c.badge_name) AS bunch_name, c.content, c.created_at, c.deleted_at
+        """SELECT c.id, c.bundle_id, c.parent_id, c.author_member_id, m.nickname, a.object_key,
+                coalesce(writer.name, c.badge_name) AS bunch_name, c.content, c.created_at, c.deleted_at, c.hidden_at
             FROM social_comments c
             JOIN members m ON m.id = c.author_member_id
             LEFT JOIN image_assets a ON a.id = m.profile_image_asset_id
@@ -66,12 +67,14 @@ class ReportTargetRepository(
             id = row.getLong("id"),
             bundleId = row.getLong("bundle_id"),
             parentId = row.getLong("parent_id").takeUnless { row.wasNull() },
+            authorMemberId = row.getLong("author_member_id"),
             authorNickname = row.getString("nickname"),
             authorImageKey = row.getString("object_key"),
             bunchName = row.getString("bunch_name"),
             content = row.getString("content"),
             createdAt = row.getTimestamp("created_at").toInstant(),
-            deleted = row.getTimestamp("deleted_at") != null
+            deleted = row.getTimestamp("deleted_at") != null,
+            hidden = row.getTimestamp("hidden_at") != null
         )
     }.singleOrNull()
 
@@ -128,16 +131,17 @@ class ReportTargetRepository(
 
     fun findSnapshot(reportNo: Long): StoredSnapshot? {
         val parameters = MapSqlParameterSource("id", reportNo)
-        val nicknames = jdbc.query(
-            "SELECT role, nickname FROM report_snapshot_members WHERE snapshot_id = :id ORDER BY role, member_id",
+        val members = jdbc.query(
+            "SELECT role, member_id, nickname FROM report_snapshot_members WHERE snapshot_id = :id " +
+                "ORDER BY role, member_id",
             parameters
-        ) { row, _ -> row.getString("role") to row.getString("nickname") }
+        ) { row, _ -> SnapshotMember(row.getString("role"), row.getLong("member_id"), row.getString("nickname")) }
 
         return jdbc.query(
             "SELECT target_bunch_name, content::text AS content FROM report_snapshots WHERE id = :id",
             parameters
         ) { row, _ ->
-            StoredSnapshot(row.getString("target_bunch_name"), row.getString("content"), nicknames)
+            StoredSnapshot(row.getString("target_bunch_name"), row.getString("content"), members)
         }.singleOrNull()
     }
 }

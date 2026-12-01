@@ -5,6 +5,7 @@ import com.bunch.admin.dto.AdminReportHistoryResponse
 import com.bunch.bunch.domain.BunchReportReason
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
+import com.bunch.report.domain.ModerationRepository
 import com.bunch.report.domain.ReportQueryRepository
 import com.bunch.report.domain.ReportTargetType
 import com.bunch.report.dto.ReportTargetKey
@@ -15,7 +16,8 @@ import org.springframework.transaction.annotation.Transactional
 @Service
 class AdminReportDetailService(
     private val reports: ReportQueryRepository,
-    private val targets: AdminReportTargetReader
+    private val targets: AdminReportTargetReader,
+    private val moderation: ModerationRepository
 ) {
     /**
      * The detail of the target a report is about (admin specification 9.3.4, 9.3.8, 9.3.11). Any report number of the
@@ -33,7 +35,8 @@ class AdminReportDetailService(
             reportCount = summary.reportCount,
             receivedCount = state.receivedCount,
             deleted = summary.deleted,
-            latestReport = reports.findReports(key, null).first()
+            latestReport = reports.findReports(key, null).first(),
+            actions = moderation.findHistory(key.kind, key.targetId)
         )
 
         return when (summary.type) {

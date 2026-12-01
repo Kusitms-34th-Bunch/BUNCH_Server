@@ -11,6 +11,7 @@ import com.bunch.report.domain.ReportTargetType
 import com.bunch.report.dto.CommentRow
 import com.bunch.report.dto.ReportSummary
 import com.bunch.report.dto.ReportTargetKey
+import com.bunch.report.dto.SnapshotMember
 import com.bunch.report.dto.StoredSnapshot
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -137,13 +138,15 @@ class AdminReportTargetReader(
         reported: Boolean
     ) = AdminComment(
         type = type,
+        authorMemberId = row.authorMemberId,
         authorNickname = if (row.deleted) kept.authorNickname else row.authorNickname,
         authorImageUrl = imageUrls.profile(row.authorImageKey),
         bunchName = if (row.deleted) kept.bunchName else row.bunchName,
         createdAt = row.createdAt,
         content = if (row.deleted) kept.text else row.content,
         reported = reported,
-        deleted = row.deleted
+        deleted = row.deleted,
+        hidden = row.hidden
     )
 
     // The comment is gone with its bundle: everything comes from the stored snapshot.
@@ -156,7 +159,7 @@ class AdminReportTargetReader(
             storedView(
                 parent,
                 ReportTargetType.COMMENT,
-                stored.nicknames("PARENT_AUTHOR").firstOrNull(),
+                stored.member("PARENT_AUTHOR"),
                 parent.text("bunchName"),
                 reported = false
             )
@@ -166,7 +169,7 @@ class AdminReportTargetReader(
         val reported = storedView(
             content,
             summary.type,
-            stored.nicknames("AUTHOR").firstOrNull(),
+            stored.member("AUTHOR"),
             stored?.targetBunchName,
             reported = true
         )
@@ -181,18 +184,20 @@ class AdminReportTargetReader(
     private fun storedView(
         node: JsonNode,
         type: ReportTargetType,
-        authorNickname: String?,
+        author: SnapshotMember?,
         bunchName: String?,
         reported: Boolean
     ) = AdminComment(
         type = type,
-        authorNickname = authorNickname,
+        authorMemberId = author?.memberId,
+        authorNickname = author?.nickname,
         authorImageUrl = null,
         bunchName = bunchName,
         createdAt = node.time("createdAt"),
         content = node.text("text"),
         reported = reported,
-        deleted = true
+        deleted = true,
+        hidden = false
     )
 
     private fun stored(summary: ReportSummary): StoredSnapshot? = targets.findSnapshot(summary.reportNo)
@@ -200,7 +205,10 @@ class AdminReportTargetReader(
     private fun content(stored: StoredSnapshot?): JsonNode = mapper.readTree(stored?.content ?: "{}")
 
     private fun StoredSnapshot?.nicknames(role: String): List<String?> =
-        this?.nicknames.orEmpty().filter { it.first == role }.map { it.second }
+        this?.members.orEmpty().filter { it.role == role }.map { it.nickname }
+
+    private fun StoredSnapshot?.member(role: String): SnapshotMember? =
+        this?.members.orEmpty().firstOrNull { it.role == role }
 
     private fun JsonNode.text(field: String): String? = path(field).takeIf { it.isTextual }?.asText()
 
