@@ -42,7 +42,8 @@ class AdminReportTargetReader(
                 publishedAt = now.publishedAt,
                 participantNicknames = targets.findParticipantNicknames(key.targetId),
                 photoCount = now.photoCount,
-                thumbnailUrls = targets.findPhotoKeys(key.targetId, THUMBNAILS).map(imageUrls::thumbnail)
+                thumbnailUrls = targets.findPhotoKeys(key.targetId, THUMBNAILS).map(imageUrls::thumbnail),
+                hidden = now.hidden
             )
         }
         val stored = stored(summary)
@@ -55,7 +56,8 @@ class AdminReportTargetReader(
             publishedAt = content.time("publishedAt"),
             participantNicknames = stored.nicknames("PARTICIPANT"),
             photoCount = content.number("photoCount"),
-            thumbnailUrls = emptyList()
+            thumbnailUrls = emptyList(),
+            hidden = false
         )
     }
 
