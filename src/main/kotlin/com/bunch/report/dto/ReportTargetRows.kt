@@ -16,12 +16,14 @@ data class CommentRow(
     val id: Long,
     val bundleId: Long,
     val parentId: Long?,
+    val authorMemberId: Long,
     val authorNickname: String?,
     val authorImageKey: String?,
     val bunchName: String,
     val content: String,
     val createdAt: Instant,
-    val deleted: Boolean
+    val deleted: Boolean,
+    val hidden: Boolean
 )
 
 /** The bundle a comment is under, as the line above it shows it. */
@@ -45,9 +47,16 @@ data class BunchTargetRow(
     val mainAdminNickname: String?
 )
 
+/** A member of a stored report, by the part they have in it. */
+data class SnapshotMember(
+    val role: String,
+    val memberId: Long,
+    val nickname: String?
+)
+
 /** What was stored when a report was accepted. [content] is the JSON text of the stored values. */
 data class StoredSnapshot(
     val targetBunchName: String?,
     val content: String,
-    val nicknames: List<Pair<String, String?>>
+    val members: List<SnapshotMember>
 )

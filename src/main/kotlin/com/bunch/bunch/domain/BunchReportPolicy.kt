@@ -8,13 +8,21 @@ import java.util.regex.Pattern
 
 object BunchReportPolicy {
     private val grapheme = Pattern.compile("\\X")
+    private const val MAX_NOTE_LENGTH = 200
 
     fun detail(reason: BunchReportReason, value: String?): String? {
-        val detail = value?.trim()?.takeIf { it.isNotEmpty() }
-        if ((detail != null && grapheme.matcher(detail).results().count() > 200) ||
-            (reason == BunchReportReason.OTHER && detail.isNullOrBlank())
-        ) throw BusinessException(ErrorCode.INVALID_INPUT)
+        val detail = note(value)
+        if (reason == BunchReportReason.OTHER && detail == null) throw BusinessException(ErrorCode.INVALID_INPUT)
         return detail
+    }
+
+    /** A free text of at most 200 characters, as a person counts them; null when it is blank. */
+    fun note(value: String?): String? {
+        val note = value?.trim()?.takeIf { it.isNotEmpty() }
+        if (note != null && grapheme.matcher(note).results().count() > MAX_NOTE_LENGTH) {
+            throw BusinessException(ErrorCode.INVALID_INPUT)
+        }
+        return note
     }
 
     fun windowStartedAt(now: Instant, latest: Instant?): Instant =

@@ -183,6 +183,7 @@ class AdminReportQueryIntegrationTest : BunchIntegrationSupport() {
         val thread = detail("REPLY")["comment"]
         assertThat(thread["comments"].map { it["content"].asText() }).containsExactly("부모 댓글", "신고할 답글")
         assertThat(thread["comments"][1]["authorNickname"].asText()).isEqualTo(nickname(scene.owner))
+        assertThat(thread["comments"][1]["authorMemberId"].asLong()).isEqualTo(scene.owner)
         assertThat(detail("BUNDLE")["bundle"]["title"].asText()).isEqualTo("신고 대상")
     }
 

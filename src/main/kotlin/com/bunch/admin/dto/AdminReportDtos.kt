@@ -1,7 +1,9 @@
 package com.bunch.admin.dto
 
+import com.bunch.report.domain.ModerationActionType
 import com.bunch.report.domain.ReportStatus
 import com.bunch.report.domain.ReportTargetType
+import com.bunch.report.dto.ModerationEntry
 import com.bunch.report.dto.ReportEntry
 import com.bunch.report.dto.ReportSummary
 import java.time.Instant
@@ -18,6 +20,12 @@ data class AdminPendingReportResponse(
     val count: Long
 )
 
+/** What to do with a reported comment, and a memo only administrators see. */
+data class AdminReportActionRequest(
+    val action: ModerationActionType,
+    val memo: String? = null
+)
+
 data class AdminReportHistoryResponse(
     val reports: List<ReportEntry>
 )
@@ -31,6 +39,8 @@ data class AdminReportDetailResponse(
     val receivedCount: Int,
     val deleted: Boolean,
     val latestReport: ReportEntry,
+    // What was done about the target, the latest first (9.3.8).
+    val actions: List<ModerationEntry>,
     val bundle: AdminBundleTarget? = null,
     val comment: AdminCommentTarget? = null,
     val bunch: AdminBunchTarget? = null
@@ -61,13 +71,16 @@ data class AdminBundleLine(
 /** The original comment, or the reported reply under it. */
 data class AdminComment(
     val type: ReportTargetType,
+    // For the way to the suspension of the writer (9.3.9). Null when it is not known any more.
+    val authorMemberId: Long?,
     val authorNickname: String?,
     val authorImageUrl: String?,
     val bunchName: String?,
     val createdAt: Instant?,
     val content: String?,
     val reported: Boolean,
-    val deleted: Boolean
+    val deleted: Boolean,
+    val hidden: Boolean
 )
 
 data class AdminBunchTarget(

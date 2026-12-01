@@ -1,15 +1,23 @@
 package com.bunch.admin.controller
 
 import com.bunch.admin.controller.AdminResponses.noStore
+import com.bunch.admin.dto.AdminReportActionRequest
+import com.bunch.admin.service.AdminReportActionService
 import com.bunch.admin.service.AdminReportDetailService
 import com.bunch.admin.service.AdminReportListService
 import com.bunch.bunch.domain.BunchReportReason
+import com.bunch.global.common.ApiResponse
+import com.bunch.global.security.AdminPrincipal
 import com.bunch.report.domain.ReportFilter
 import com.bunch.report.domain.ReportSort
 import com.bunch.report.domain.ReportStatus
 import com.bunch.report.domain.ReportTargetType
+import org.springframework.http.ResponseEntity
+import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
@@ -19,7 +27,8 @@ import org.springframework.web.bind.annotation.RestController
 @RequestMapping("/api/v1/admin/reports")
 class AdminReportController(
     private val lists: AdminReportListService,
-    private val details: AdminReportDetailService
+    private val details: AdminReportDetailService,
+    private val actions: AdminReportActionService
 ) {
     @GetMapping
     fun list(
@@ -55,4 +64,28 @@ class AdminReportController(
         @RequestParam(required = false)
         reason: BunchReportReason?
     ) = noStore(details.history(reportNo, reason))
+
+    @PostMapping("/{reportNo}/actions")
+    fun act(
+        @AuthenticationPrincipal
+        admin: AdminPrincipal,
+        @PathVariable
+        reportNo: Long,
+        @RequestBody
+        body: AdminReportActionRequest
+    ): ResponseEntity<ApiResponse<Unit?>> {
+        actions.act(admin.adminId, reportNo, body.action, body.memo)
+        return noStore(null)
+    }
+
+    @PostMapping("/{reportNo}/unhide")
+    fun unhide(
+        @AuthenticationPrincipal
+        admin: AdminPrincipal,
+        @PathVariable
+        reportNo: Long
+    ): ResponseEntity<ApiResponse<Unit?>> {
+        actions.unhide(admin.adminId, reportNo)
+        return noStore(null)
+    }
 }
