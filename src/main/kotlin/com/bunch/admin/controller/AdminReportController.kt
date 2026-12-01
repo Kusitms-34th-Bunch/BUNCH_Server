@@ -2,6 +2,7 @@ package com.bunch.admin.controller
 
 import com.bunch.admin.controller.AdminResponses.noStore
 import com.bunch.admin.dto.AdminReportActionRequest
+import com.bunch.admin.dto.AdminReportDetailResponse
 import com.bunch.admin.service.AdminReportActionService
 import com.bunch.admin.service.AdminReportDetailService
 import com.bunch.admin.service.AdminReportListService
@@ -55,7 +56,10 @@ class AdminReportController(
     fun detail(
         @PathVariable
         reportNo: Long
-    ) = noStore(details.detail(reportNo))
+    ): ResponseEntity<ApiResponse<AdminReportDetailResponse>> {
+        details.startReview(reportNo)
+        return noStore(details.detail(reportNo))
+    }
 
     @GetMapping("/{reportNo}/history")
     fun history(

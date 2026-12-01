@@ -8,5 +8,8 @@ enum class ModerationActionType {
     DISMISS,
 
     /** Its writer deleted it before it was handled; the system closed the reports (admin specification 9.3.3). */
-    AUTHOR_DELETED
+    AUTHOR_DELETED,
+
+    /** Its writer withdrew from the service; the system closed the reports. */
+    AUTHOR_WITHDRAWN
 }

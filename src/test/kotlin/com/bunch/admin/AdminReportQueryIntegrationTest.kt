@@ -10,6 +10,8 @@ import com.bunch.bunch.service.BunchSocialService
 import com.bunch.bundle.domain.Bundle
 import com.bunch.bundle.domain.BundleRepository
 import com.bunch.bundle.domain.BundleStatus
+import com.bunch.member.service.MemberWithdrawalService
+import com.bunch.report.service.RemovedTargetReportSweeper
 import com.bunch.global.redis.AdminSessionRedisRepository
 import com.bunch.global.security.AdminTokens
 import com.bunch.social.dto.CreateSocialCommentRequest
@@ -57,6 +59,12 @@ class AdminReportQueryIntegrationTest : BunchIntegrationSupport() {
 
     @Autowired
     private lateinit var comments: SocialCommentService
+
+    @Autowired
+    private lateinit var withdrawal: MemberWithdrawalService
+
+    @Autowired
+    private lateinit var sweeper: RemovedTargetReportSweeper
 
     @Autowired
     private lateinit var bundles: BundleRepository
@@ -262,6 +270,69 @@ class AdminReportQueryIntegrationTest : BunchIntegrationSupport() {
         assertThat(row["bunchName"].asText()).isNotEqualTo("바뀐번치")
         assertThat(thread.map { it["authorNickname"].asText() }).containsExactly(writer, writer)
         assertThat(thread.map { it["bunchName"].asText() }).doesNotContain("바뀐번치")
+    }
+
+    @Test
+    fun `opening the detail turns the received reports of the target into reviewed ones`() {
+        val scene = scene()
+        contentReports.bundle(scene.reporter, scene.bundle.id, reason())
+        contentReports.bundle(scene.reporter, scene.bundle.id, reason())
+        profileReports.report(
+            scene.reporter,
+            scene.reporterBunch,
+            BunchReportRequest(scene.targetBunch, BunchReportReason.SPAM)
+        )
+        val number = read("/api/v1/admin/reports?type=BUNDLE")["items"].single()["reportNo"].asLong()
+        read("/api/v1/admin/reports/$number/history")
+        assertThat(read("/api/v1/admin/reports/pending-count")["count"].asInt()).isEqualTo(3)
+
+        val opened = read("/api/v1/admin/reports/$number")
+
+        assertThat(opened["status"].asText()).isEqualTo("REVIEWING")
+        assertThat(opened["receivedCount"].asInt()).isZero()
+        assertThat(opened["unhandledCount"].asInt()).isEqualTo(2)
+        assertThat(opened["latestReport"]["reviewedAt"].isNull).isTrue()
+        // The reports of the other target stay as they are.
+        assertThat(read("/api/v1/admin/reports/pending-count")["count"].asInt()).isEqualTo(1)
+        assertThat(detail("BUNCH")["status"].asText()).isEqualTo("REVIEWING")
+        assertThat(read("/api/v1/admin/reports/pending-count")["count"].asInt()).isZero()
+
+        // A new report brings the target back to the received ones (9.3.3 logic 4).
+        val other = member()
+        publicBunch(other)
+        contentReports.bundle(other, scene.bundle.id, reason())
+        val row = read("/api/v1/admin/reports?type=BUNDLE")["items"].single()
+        assertThat(row["status"].asText()).isEqualTo("RECEIVED")
+    }
+
+    @Test
+    fun `the reports of a comment whose writer withdrew are closed as such and tell the writer by number`() {
+        val scene = scene()
+        val writer = member()
+        publicBunch(writer)
+        val comment = write(writer, scene.bundle.id, "탈퇴할 사람의 댓글")
+        contentReports.comment(scene.reporter, scene.bundle.id, comment, reason())
+
+        withdrawal.withdraw(writer)
+        sweeper.sweep()
+
+        val row = read("/api/v1/admin/reports?status=ACTIONED")["items"].single()
+        assertThat(row["authorMemberId"].asLong()).isEqualTo(writer)
+        assertThat(row["authorWithdrawn"].asBoolean()).isTrue()
+        assertThat(row["authorNickname"].isNull).isTrue()
+        val opened = read("/api/v1/admin/reports/${row["reportNo"].asLong()}")
+        assertThat(opened["status"].asText()).isEqualTo("ACTIONED")
+        assertThat(opened["actions"].map { it["action"].asText() }).containsExactly("AUTHOR_WITHDRAWN")
+        val shown = opened["comment"]["comments"].single()
+        assertThat(shown["authorWithdrawn"].asBoolean()).isTrue()
+        assertThat(shown["authorImageUrl"].isNull).isTrue()
+        assertThat(shown["content"].asText()).isEqualTo("탈퇴할 사람의 댓글")
+
+        // The same when the comment is gone with its bundle.
+        jdbc.update("DELETE FROM bundles WHERE id = ?", scene.bundle.id)
+        val gone = read("/api/v1/admin/reports/${row["reportNo"].asLong()}")["comment"]["comments"].single()
+        assertThat(gone["authorMemberId"].asLong()).isEqualTo(writer)
+        assertThat(gone["authorWithdrawn"].asBoolean()).isTrue()
     }
 
     private fun scene(): Scene {

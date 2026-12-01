@@ -10,7 +10,10 @@ data class ReportSummary(
     val reportNo: Long,
     val type: ReportTargetType,
     val preview: ReportPreview,
+    // Of a comment or reply only. A writer who withdrew has no nickname and is told by the number.
+    val authorMemberId: Long?,
     val authorNickname: String?,
+    val authorWithdrawn: Boolean,
     val bunchName: String?,
     val reason: BunchReportReason,
     val reportCount: Int,
@@ -48,5 +51,7 @@ data class ReportTargetKey(
 /** The numbers of the reports of one target. */
 data class ReportTargetState(
     val summary: ReportSummary,
-    val receivedCount: Int
+    val receivedCount: Int,
+    // Received and being reviewed: what handling the target would close.
+    val unhandledCount: Int
 )

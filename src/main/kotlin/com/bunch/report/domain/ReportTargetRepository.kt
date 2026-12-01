@@ -6,6 +6,7 @@ import com.bunch.report.dto.BundleTargetRow
 import com.bunch.report.dto.CommentRow
 import com.bunch.report.dto.SnapshotMember
 import com.bunch.report.dto.StoredSnapshot
+import com.bunch.report.dto.WriterRow
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
@@ -55,7 +56,7 @@ class ReportTargetRepository(
     ) { row, _ -> row.getString("object_key") }
 
     fun findComment(commentId: Long): CommentRow? = jdbc.query(
-        """SELECT c.id, c.bundle_id, c.parent_id, c.author_member_id, m.nickname, a.object_key,
+        """SELECT c.id, c.bundle_id, c.parent_id, c.author_member_id, m.nickname, a.object_key, m.account_status,
                 coalesce(writer.name, c.badge_name) AS bunch_name, c.content, c.created_at, c.deleted_at, c.hidden_at
             FROM social_comments c
             JOIN members m ON m.id = c.author_member_id
@@ -71,12 +72,21 @@ class ReportTargetRepository(
             authorMemberId = row.getLong("author_member_id"),
             authorNickname = row.getString("nickname"),
             authorImageKey = row.getString("object_key"),
+            authorWithdrawn = row.getString("account_status") == "WITHDRAWN",
             bunchName = row.getString("bunch_name"),
             content = row.getString("content"),
             createdAt = row.getTimestamp("created_at").toInstant(),
             deleted = row.getTimestamp("deleted_at") != null,
             hidden = row.getTimestamp("hidden_at") != null
         )
+    }.singleOrNull()
+
+    fun findWriter(memberId: Long): WriterRow? = jdbc.query(
+        """SELECT a.object_key, m.account_status FROM members m
+            LEFT JOIN image_assets a ON a.id = m.profile_image_asset_id WHERE m.id = :id""",
+        MapSqlParameterSource("id", memberId)
+    ) { row, _ ->
+        WriterRow(row.getString("object_key"), row.getString("account_status") == "WITHDRAWN")
     }.singleOrNull()
 
     fun findBundleLine(bundleId: Long): BundleLineRow? = jdbc.query(

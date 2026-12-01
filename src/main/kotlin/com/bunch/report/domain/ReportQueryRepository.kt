@@ -69,7 +69,9 @@ class ReportQueryRepository(
     fun findTarget(key: ReportTargetKey): ReportTargetState? = jdbc.query(
         "$VIEWS SELECT * FROM views WHERE kind = :kind AND target_id = :targetId",
         parameters(key)
-    ) { row, _ -> ReportTargetState(summary(row), row.getInt("received_count")) }.singleOrNull()
+    ) { row, _ ->
+        ReportTargetState(summary(row), row.getInt("received_count"), row.getInt("unhandled_count"))
+    }.singleOrNull()
 
     /** The reports of one target, the latest first. */
     fun findReports(
@@ -138,7 +140,9 @@ class ReportQueryRepository(
             photoCount = row.getInt("photo_count").takeUnless { row.wasNull() },
             introduction = row.getString("introduction")
         ),
+        authorMemberId = row.getLong("author_member_id").takeUnless { row.wasNull() },
         authorNickname = row.getString("author_nickname"),
+        authorWithdrawn = row.getBoolean("author_withdrawn"),
         bunchName = row.getString("bunch_name"),
         reason = BunchReportReason.valueOf(row.getString("reason")),
         reportCount = row.getInt("report_count"),
@@ -164,6 +168,7 @@ class ReportQueryRepository(
             targets AS (
                 SELECT kind, target_id, count(*) AS report_count,
                     count(*) FILTER (WHERE status = 'RECEIVED') AS received_count,
+                    count(*) FILTER (WHERE status IN ('RECEIVED', 'REVIEWING')) AS unhandled_count,
                     CASE
                         WHEN bool_or(status = 'RECEIVED') THEN 'RECEIVED'
                         WHEN bool_or(status = 'REVIEWING') THEN 'REVIEWING'
@@ -175,7 +180,8 @@ class ReportQueryRepository(
                 FROM reports GROUP BY kind, target_id
             ),
             views AS (
-                SELECT t.kind, t.target_id, t.report_count, t.received_count, t.status, t.latest_no, t.reasons,
+                SELECT t.kind, t.target_id, t.report_count, t.received_count, t.unhandled_count, t.status,
+                    t.latest_no, t.reasons,
                     latest.reason, latest.created_at AS reported_at,
                     CASE
                         WHEN t.kind <> 'COMMENT' THEN t.kind
@@ -188,6 +194,8 @@ class ReportQueryRepository(
                         WHEN c.id IS NOT NULL AND c.deleted_at IS NULL THEN writer_member.nickname
                         ELSE stored.nickname
                     END AS author_nickname,
+                    author.id AS author_member_id,
+                    coalesce(author.account_status = 'WITHDRAWN', FALSE) AS author_withdrawn,
                     CASE t.kind
                         WHEN 'BUNDLE' THEN coalesce(owner.name, s.target_bunch_name)
                         WHEN 'COMMENT' THEN CASE
@@ -222,6 +230,8 @@ class ReportQueryRepository(
                 LEFT JOIN bunches writer ON writer.id = c.acting_bunch_id
                 LEFT JOIN members writer_member ON writer_member.id = c.author_member_id
                 LEFT JOIN report_snapshot_members stored ON stored.snapshot_id = s.id AND stored.role = 'AUTHOR'
+                LEFT JOIN members author ON t.kind = 'COMMENT'
+                    AND author.id = coalesce(c.author_member_id, stored.member_id)
                 LEFT JOIN bunches target ON t.kind = 'BUNCH' AND target.id = t.target_id
             )"""
     }
