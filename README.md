@@ -306,10 +306,8 @@ python3 deploy/monitoring/smoke_test.py
 `auth-kakao-sdk-oidc-app` 브랜치 `a013e3285e3b93c84c4d7401cacafd7af600d0a2`를
 바탕으로 공통 기반을 분리했다. 원본 Git 이력은 가져오지 않았다.
 
-CI는 dev 대상 PR과 dev/main push에서 빌드·테스트한다.
-문서만 변경하면 변경 확인만 수행하고 빌드·테스트·배포를 건너뛴다.
-CI는 앱과 모니터링 변경을 각각 감지한다. 공통 Compose·환경 예제·CI 변경은 둘 다 검증한다.
-앱 변경이 있는 main push는 검증 후 GHCR에 `latest` 이미지를 게시하고 서버에서 받는다.
-서버 적용은 [배포 안내](deploy/README.md)에 따라 대상 환경에서 `latest`를 자동 pull하고 Docker healthcheck의 healthy를 기다린다.
+CI는 dev 대상 PR과 dev/main push에서 관련 빌드·테스트를 실행한다.
+앱 이미지 빌드 입력이 바뀐 main push만 latest와 전체 SHA 이미지를 게시하고 운영 블루그린 배포를 수행한다.
+배포 코드·테스트만 바뀌면 검증만 수행하고, 문서만 바뀌면 빌드·배포를 건너뛴다. 최초 도입과 실행 명령은 [배포 안내](deploy/README.md)를 따른다.
 원격 연결과 브랜치 보호는 설정했다. CodeRabbit은 설치되어 있고 Gemini 연결은 후속 작업이다.
 확정 마감일은 없다.

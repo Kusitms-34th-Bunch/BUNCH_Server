@@ -32,8 +32,8 @@ dev  - 개발 통합 브랜치
 - 릴리스 검증 및 팀 승인 후 dev → main으로 머지한다.
 - CI는 dev 대상 PR과 dev/main push에서 빌드·테스트를 실행한다.
 - 문서만 변경하면 변경 확인만 실행하고 필수 `build` 검사를 skipped로 남긴다.
-- 앱 변경이 있는 main push는 검증 후 GHCR에 `latest` 이미지를 게시하고 서버에서 받는다.
-- 서버 배포는 [배포 안내](deploy/README.md)에 따라 `~/dev`와 `~/prod`에 공용 `latest`를 자동 pull하고 Docker healthcheck를 기다린다.
+- 앱 이미지 빌드 입력이 바뀐 main push만 검증 후 latest·전체 SHA 이미지를 게시하고 운영 블루그린 배포를 수행한다.
+- 배포 코드·테스트만 바뀌면 검증만 수행하고 문서만 바뀌면 게시·배포하지 않는다. dev push는 검증만 수행한다. 최초 도입·실행은 [배포 안내](deploy/README.md)를 따른다.
 
 ## 브랜치 이름 작성
 

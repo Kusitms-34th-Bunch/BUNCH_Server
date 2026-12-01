@@ -142,10 +142,10 @@ def main():
             shutil.copyfile(ROOT / "loki.yaml", fixture / "loki.yaml")
             target = "host.docker.internal:" + str(stub.server_port)
             prometheus, replacements = re.subn(
-                r"(?<![\w.-])app:8081(?![\w.-])", target,
+                r"(?<![\w.-])nginx:8081(?![\w.-])", target,
                 (ROOT / "prometheus.yaml").read_text(),
             )
-            require(replacements == 1, "Expected exactly one production scrape target app:8081")
+            require(replacements == 1, "Expected exactly one production scrape target nginx:8081")
             (fixture / "prometheus.yaml").write_text(prometheus)
             production = json.loads((fixture / "grafana/provisioning/alerting/rules.json").read_text())
             require(len(production["groups"]) == 1, "Expected one production alert group")

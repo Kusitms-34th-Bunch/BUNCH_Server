@@ -1,0 +1,8 @@
+services:
+  prometheus:
+    volumes:
+      - ${BLUE_GREEN_ASSETS:?Use blue-green/deploy.py}/../monitoring/prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
+
+  alloy:
+    volumes:
+      - ${BLUE_GREEN_ASSETS:?Use blue-green/deploy.py}/../monitoring/config.alloy:/etc/alloy/config.alloy:ro
