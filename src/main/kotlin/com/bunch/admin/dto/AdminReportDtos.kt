@@ -71,7 +71,7 @@ data class AdminBundleLine(
 /** The original comment, or the reported reply under it. */
 data class AdminComment(
     val type: ReportTargetType,
-    // For the way to the suspension of the writer (9.3.9). Null when it is not known any more.
+    // Whose comment it is, which the reports of a member are counted by (9.3.16). Null when it is not known any more.
     val authorMemberId: Long?,
     val authorNickname: String?,
     val authorImageUrl: String?,

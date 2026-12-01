@@ -33,6 +33,17 @@ class ModerationRepository(
             .addValue("reviewedAt", Timestamp.from(reviewedAt))
     ) { row, _ -> BunchReportReason.valueOf(row.getString("reason")) }.singleOrNull()
 
+    /**
+     * The reason most of the reports of a comment gave, and of those as often given the one given last (admin
+     * specification 9.3.14 logic 5). All the reports of the comment count, also those handled before.
+     */
+    fun findMostReportedReason(commentId: Long): BunchReportReason? = jdbc.query(
+        """SELECT reason FROM social_content_reports
+            WHERE target_kind = 'COMMENT' AND target_id = :targetId
+            GROUP BY reason ORDER BY count(*) DESC, max(created_at) DESC, max(id) DESC LIMIT 1""",
+        MapSqlParameterSource("targetId", commentId)
+    ) { row, _ -> BunchReportReason.valueOf(row.getString("reason")) }.singleOrNull()
+
     fun record(
         action: ModerationActionType,
         commentId: Long,

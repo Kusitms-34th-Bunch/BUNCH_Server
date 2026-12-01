@@ -167,6 +167,27 @@ class AdminReportActionIntegrationTest : BunchIntegrationSupport() {
     }
 
     @Test
+    fun `hiding is noted with the reason reported most, and the latest of those as often`() {
+        val scene = scene()
+        val other = member()
+        publicBunch(other)
+        report(scene, scene.reply, BunchReportReason.HARASSMENT)
+        report(scene, scene.reply, BunchReportReason.HARASSMENT)
+        contentReports.comment(other, scene.bundle, scene.reply, reason(BunchReportReason.SPAM))
+        val number = number()
+
+        act(number, "HIDE").andExpect(status().isOk)
+
+        assertThat(detail(number)["actions"][0]["reason"].asText()).isEqualTo("HARASSMENT")
+        // As often reported: the one reported last.
+        contentReports.comment(other, scene.bundle, scene.root, reason(BunchReportReason.SPAM))
+        report(scene, scene.root, BunchReportReason.INAPPROPRIATE)
+        val root = number("COMMENT")
+        act(root, "DELETE").andExpect(status().isOk)
+        assertThat(detail(root)["actions"][0]["reason"].asText()).isEqualTo("INAPPROPRIATE")
+    }
+
+    @Test
     fun `a new report after a dismissal is handled by itself`() {
         val scene = scene()
         report(scene, scene.reply)
@@ -273,10 +294,11 @@ class AdminReportActionIntegrationTest : BunchIntegrationSupport() {
 
     private fun report(
         scene: Scene,
-        comment: Long
-    ) = contentReports.comment(scene.reporter, scene.bundle, comment, reason())
+        comment: Long,
+        reason: BunchReportReason = BunchReportReason.SPAM
+    ) = contentReports.comment(scene.reporter, scene.bundle, comment, reason(reason))
 
-    private fun reason() = SocialContentReportRequest(BunchReportReason.SPAM, null)
+    private fun reason(reason: BunchReportReason = BunchReportReason.SPAM) = SocialContentReportRequest(reason, null)
 
     private fun statuses(): List<String> =
         jdbc.queryForList("SELECT status FROM social_content_reports ORDER BY id", String::class.java)

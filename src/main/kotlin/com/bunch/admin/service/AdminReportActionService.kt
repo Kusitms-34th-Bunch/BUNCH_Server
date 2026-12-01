@@ -55,7 +55,10 @@ class AdminReportActionService(
         if (comment.deletedAt != null) fail(ErrorCode.REPORT_STATE_CONFLICT)
 
         val now = clock.instant().truncatedTo(ChronoUnit.MICROS)
-        val reason = moderation.closeCommentReports(comment.id, status, now) ?: fail(ErrorCode.REPORT_STATE_CONFLICT)
+        val latest = moderation.closeCommentReports(comment.id, status, now) ?: fail(ErrorCode.REPORT_STATE_CONFLICT)
+        // What hides or deletes is noted with the reason reported most (9.3.14 logic 5); a dismissal is not told of.
+        val reason =
+            if (action == ModerationActionType.DISMISS) latest else moderation.findMostReportedReason(comment.id)
         moderation.record(action, comment.id, comment.authorMemberId, reason, note, adminId, now)
 
         when (action) {
