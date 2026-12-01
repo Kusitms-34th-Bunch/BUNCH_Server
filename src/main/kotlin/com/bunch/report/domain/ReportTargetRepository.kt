@@ -20,7 +20,7 @@ class ReportTargetRepository(
     private val jdbc: NamedParameterJdbcTemplate
 ) {
     fun findBundle(bundleId: Long): BundleTargetRow? = jdbc.query(
-        """SELECT b.title, b.published_at, b.hidden_at, owner.name, a.object_key,
+        """SELECT b.bunch_id, b.title, b.published_at, b.hidden_at, owner.name, a.object_key,
                 (SELECT count(*)::int FROM bundle_photos p WHERE p.bundle_id = b.id) AS photo_count
             FROM bundles b
             JOIN bunches owner ON owner.id = b.bunch_id
@@ -29,6 +29,7 @@ class ReportTargetRepository(
         MapSqlParameterSource("id", bundleId)
     ) { row, _ ->
         BundleTargetRow(
+            bunchId = row.getLong("bunch_id"),
             title = row.getString("title"),
             publishedAt = row.getTimestamp("published_at")?.toInstant(),
             bunchName = row.getString("name"),
