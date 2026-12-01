@@ -245,6 +245,25 @@ class AdminReportQueryIntegrationTest : BunchIntegrationSupport() {
         val reporterBunch: Long
     )
 
+    @Test
+    fun `a deleted comment keeps who wrote it as it was when reported`() {
+        val scene = scene()
+        val writer = nickname(scene.owner)
+        contentReports.comment(scene.reporter, scene.bundle.id, scene.reply, reason())
+        comments.delete(scene.owner, scene.bundle.id, scene.reply)
+        comments.delete(scene.owner, scene.bundle.id, scene.root)
+        jdbc.update("UPDATE members SET nickname = ? WHERE id = ?", "바뀐이름", scene.owner)
+        jdbc.update("UPDATE bunches SET name = ? WHERE id = ?", "바뀐번치", scene.targetBunch)
+
+        val row = read("/api/v1/admin/reports")["items"].single()
+        val thread = detail("REPLY")["comment"]["comments"]
+
+        assertThat(row["authorNickname"].asText()).isEqualTo(writer)
+        assertThat(row["bunchName"].asText()).isNotEqualTo("바뀐번치")
+        assertThat(thread.map { it["authorNickname"].asText() }).containsExactly(writer, writer)
+        assertThat(thread.map { it["bunchName"].asText() }).doesNotContain("바뀐번치")
+    }
+
     private fun scene(): Scene {
         val owner = member()
         val target = publicBunch(owner)
