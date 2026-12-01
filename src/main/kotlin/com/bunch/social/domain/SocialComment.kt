@@ -44,5 +44,14 @@ class SocialComment(
     @Column(nullable = false)
     val createdAt: Instant,
 
-    var deletedAt: Instant? = null
-)
+    var deletedAt: Instant? = null,
+
+    // Set while an administrator hides it (admin specification 9.3.9); its text is kept.
+    var hiddenAt: Instant? = null
+) {
+    companion object {
+        /** What is shown instead of the text of a hidden comment or reply (admin specification 9.3.9 logic 2). */
+        fun hiddenNotice(parentId: Long?): String =
+            if (parentId == null) "운영 정책에 따라 숨겨진 댓글이에요." else "운영 정책에 따라 숨겨진 답글이에요."
+    }
+}

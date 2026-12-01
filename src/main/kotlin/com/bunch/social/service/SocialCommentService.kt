@@ -144,6 +144,16 @@ class SocialCommentService(
         notifications.redactModeratedComment(commentId)
     }
 
+    /** Trusted operations only. Hides the comment, or shows it again; a deleted one is not changed. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun setHiddenForModeration(
+        commentId: Long,
+        hidden: Boolean
+    ) {
+        val row = comments.findById(commentId).orElseThrow { BusinessException(ErrorCode.RESOURCE_NOT_FOUND) }
+        row.hiddenAt = if (hidden) clock.instant().truncatedTo(ChronoUnit.MICROS) else null
+    }
+
     private fun markDeleted(row: SocialComment) {
         if (row.deletedAt == null) {
             row.content = ""
@@ -207,7 +217,7 @@ class SocialCommentService(
         val row = comments.visible(bundleId, commentId, interaction.actor.bunch.id)
             ?: fail(ErrorCode.RESOURCE_NOT_FOUND)
         if (row.authorMemberId == userId) fail(ErrorCode.FORBIDDEN)
-        if (row.deletedAt != null) fail(ErrorCode.RESOURCE_NOT_FOUND)
+        if (row.deletedAt != null || row.hiddenAt != null) fail(ErrorCode.RESOURCE_NOT_FOUND)
     }
 
     private fun items(userId: Long, current: Long?, rows: List<SocialComment>): List<SocialCommentItem> {
@@ -218,6 +228,8 @@ class SocialCommentService(
             comments.replyCounts(roots, current).associate { it.parentId to it.total }
         return rows.map { row ->
             val deleted = row.deletedAt != null
+            // A hidden comment shows the notice instead of its text; replies to it stay possible.
+            val hidden = !deleted && row.hiddenAt != null
             val profile = profiles[row.authorMemberId]?.takeIf { it.accountStatus == AccountStatus.ACTIVE }
             val author = if (deleted || profile == null) {
                 SocialCommentAuthor(null, "작성자", null)
@@ -228,8 +240,13 @@ class SocialCommentService(
                 id = row.id,
                 bundleId = row.bundleId,
                 parentId = row.parentId,
-                content = if (deleted) "삭제된 댓글입니다" else row.content,
+                content = when {
+                    deleted -> "삭제된 댓글입니다"
+                    hidden -> SocialComment.hiddenNotice(row.parentId)
+                    else -> row.content
+                },
                 deleted = deleted,
+                hidden = hidden,
                 createdAt = row.createdAt.takeUnless { deleted },
                 author = author,
                 badge = row.actingBunchId?.takeUnless { deleted }?.let {
@@ -238,7 +255,7 @@ class SocialCommentService(
                 replyCount = replies[row.id] ?: 0,
                 canDelete = !deleted && row.authorMemberId == userId && current != null,
                 canReply = !deleted && row.parentId == null && current != null,
-                canReport = !deleted && row.authorMemberId != userId && current != null
+                canReport = !deleted && !hidden && row.authorMemberId != userId && current != null
             )
         }
     }

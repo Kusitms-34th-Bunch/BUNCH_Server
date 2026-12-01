@@ -11,12 +11,15 @@ import com.bunch.global.exception.ErrorCode
 import com.bunch.notification.domain.Notification
 import com.bunch.notification.domain.NotificationRepository
 import com.bunch.notification.domain.NotificationTargetKind
+import com.bunch.notification.domain.NotificationType
 import com.bunch.notification.dto.NotificationItem
 import com.bunch.notification.dto.NotificationOpen
 import com.bunch.notification.dto.NotificationPage
 import com.bunch.notification.dto.NotificationRead
 import com.bunch.notification.dto.NotificationTarget
 import com.bunch.notification.dto.NotificationUnread
+import com.bunch.social.domain.SocialComment
+import com.bunch.social.domain.SocialCommentRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Propagation
@@ -35,7 +38,8 @@ class NotificationService(
     private val members: MemberRepository,
     private val clock: Clock,
     private val socialAccess: BunchSocialAccessService,
-    private val publishedAccess: PublishedNotificationAccess
+    private val publishedAccess: PublishedNotificationAccess,
+    private val socialComments: SocialCommentRepository
 ) {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun list(memberId: Long, bunchId: Long, page: Int, size: Int): NotificationPage {
@@ -46,7 +50,7 @@ class NotificationService(
         val offset = page.toLong() * size
         val items = if (offset >= latest.size) emptyList() else latest.drop(offset.toInt()).take(size)
         return NotificationPage(
-            items = items.map(::item),
+            items = items(items),
             page = page,
             size = size,
             totalElements = latest.size.toLong(),
@@ -148,7 +152,20 @@ class NotificationService(
 
     private fun cutoff(): Instant = clock.instant().minus(RETENTION)
 
-    private fun item(n: Notification) = NotificationItem(n.id, n.type, n.title, n.body, n.createdAt, n.readAt, n.target)
+    // The text of a comment an administrator hid is not shown, also in a notification made before (9.3.9). It is
+    // covered when it is read, so it comes back when the comment is shown again.
+    private fun items(rows: List<Notification>): List<NotificationItem> {
+        val commentIds = rows.filter { it.type == NotificationType.SOCIAL_COMMENT_CREATED }
+            .mapNotNull { it.target.commentId }
+        val hidden = if (commentIds.isEmpty()) emptyMap() else socialComments.findAllById(commentIds)
+            .filter { it.deletedAt == null && it.hiddenAt != null }
+            .associate { it.id to SocialComment.hiddenNotice(it.parentId) }
+
+        return rows.map { n ->
+            val body = hidden[n.target.commentId] ?: n.body
+            NotificationItem(n.id, n.type, n.title, body, n.createdAt, n.readAt, n.target)
+        }
+    }
 
     companion object {
         val RETENTION: Duration = Duration.ofDays(30)
