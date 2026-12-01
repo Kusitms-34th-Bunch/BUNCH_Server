@@ -41,6 +41,8 @@ class SocialContentReportService(
         val actorId = lockTargets(userId, bundleId)
         val interaction = access.requireBundleReportTarget(userId, bundleId)
         requireSameActor(actorId, interaction)
+        // A hidden bundle is still seen by its bunch, and is not reported again (admin specification 9.3.5).
+        if (interaction.bundle.hiddenAt != null) fail(ErrorCode.RESOURCE_NOT_FOUND)
         if (interaction.bundle.bunchId == actorId && interaction.actor.role == MembershipRole.OWNER) {
             fail(ErrorCode.FORBIDDEN)
         }
