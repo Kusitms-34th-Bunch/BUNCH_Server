@@ -88,5 +88,9 @@ class Bundle(
     var publishReadyNotifiedAt: Instant? = null,
 
     @Column(name = "recommended_date")
-    val recommendedDate: LocalDate? = null
+    val recommendedDate: LocalDate? = null,
+
+    // Set while an administrator hides it (admin specification 9.3.5): only its bunch sees it then.
+    @Column(name = "hidden_at")
+    var hiddenAt: Instant? = null
 )

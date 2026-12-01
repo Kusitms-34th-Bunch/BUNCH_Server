@@ -633,6 +633,16 @@ class BundleService(
         deleteInternal(bundle, requestId)
     }
 
+    /** Trusted operations only. Hides the bundle from all but its bunch, or shows it again. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun setHiddenForModeration(
+        bundleId: Long,
+        hidden: Boolean
+    ) {
+        val bundle = bundles.findById(bundleId).orElseThrow { BusinessException(ErrorCode.RESOURCE_NOT_FOUND) }
+        bundle.hiddenAt = if (hidden) clock.instant() else null
+    }
+
     /** Called by #25 inside its membership-change transaction after locking the bunch. */
     @Transactional(propagation = Propagation.MANDATORY)
     fun memberDeparted(bunchId: Long, memberId: Long) {
