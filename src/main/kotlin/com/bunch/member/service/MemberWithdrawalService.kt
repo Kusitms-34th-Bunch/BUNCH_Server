@@ -24,6 +24,7 @@ import com.bunch.member.dto.WithdrawalOwnerBunch
 import com.bunch.notification.service.NotificationService
 import com.bunch.notification.service.PushDeviceService
 import com.bunch.notification.service.PushPreferenceService
+import com.bunch.report.service.ReportSnapshotRecorder
 import com.bunch.social.service.SocialCommentService
 import jakarta.persistence.EntityManager
 import org.slf4j.LoggerFactory
@@ -50,6 +51,7 @@ class MemberWithdrawalService(
     private val pushPreferences: PushPreferenceService,
     private val notifications: NotificationService,
     private val accessNotices: BunchAccessNoticeService,
+    private val reportSnapshots: ReportSnapshotRecorder,
     private val imageAssets: ImageAssetService,
     private val sessions: RefreshTokenRepository,
     private val entityManager: EntityManager
@@ -112,6 +114,7 @@ class MemberWithdrawalService(
         entityManager.clear()
 
         socialComments.deleteAllOf(memberId)
+        reportSnapshots.forgetMember(memberId)
         bundles.clearCommentsOf(memberId)
         pushDevices.removeAllOf(memberId)
         pushPreferences.removeAllOf(memberId)

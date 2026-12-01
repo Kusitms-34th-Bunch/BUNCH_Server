@@ -141,6 +141,7 @@ comments `{id,memberId,nickname,imageUrl,content,updatedAt}`를 추가한다. co
 V14는 실제 `bunch_follows,bunch_blocks,bunch_profile_reports` 세 테이블과 각 방향 번치 쌍 UNIQUE를
 추가한 이력으로 보존한다. V20 이후에도 팔로우·차단의 쌍 UNIQUE와 세 테이블의 자기 관계 금지,
 번치 FK CASCADE·행동 회원 FK RESTRICT를 유지한다.
+(#255, V60) 신고 테이블의 번치 FK CASCADE는 없앴다. 번치를 삭제해도 신고는 남는다([신고 기록 보존](report-snapshot.md)).
 팔로우는 PENDING의 approved_at 없음/APPROVED의 approved_at 필수이며 승인 회원 FK는 SET NULL이다.
 신고 상태 RECEIVED/REVIEWING/ACTIONED/DISMISSED·검토 시각은 승인 스키마 계약이다.
 운영 심사 API나 미래 알림 테이블을 추가하지 않는다.

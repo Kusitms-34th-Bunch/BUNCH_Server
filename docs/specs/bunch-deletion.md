@@ -114,7 +114,8 @@ character type, 참여 회차를 snapshot으로 확보한다. 각 수신자에�
    - 초대, 알림/리마인드의 번치 소유 행, draft·published Bundle의 참여·코멘트·사진,
      bundle request 중 번치 FK를 가진 행
    - Photo uploader와 Photo, 번치 프로필 참조 및 번치 소속/역할/종료 이력
-   - #51의 실제 양방향 follow/block/report 관계
+   - #51의 실제 양방향 follow/block 관계
+   - 신고(`social_content_reports`·`bunch_profile_reports`)와 그 저장값은 지우지 않는다(#255, [신고 기록 보존](report-snapshot.md)). 팔로우·차단 관계만 위와 같이 정리한다.
    - 번치 본체
    - 기존 `notifications`는 번치 FK cascade로 제거하고, pending comment reminder
      push job은 #48 `PushJobWriter`를 통해 취소한다. 삭제 안내 type 15 job은
