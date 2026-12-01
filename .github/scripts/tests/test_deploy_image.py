@@ -48,7 +48,7 @@ def workflow_field(step, name):
 
 
 class LatestImageTest(unittest.TestCase):
-    def test_main_app_publish_keeps_latest_and_adds_sha_tag_and_revision(self):
+    def test_app_publish_keeps_latest_and_sha_tag_and_revision(self):
         step = workflow_step('id: publish')
         self.assertIn('uses: docker/build-push-action@v6', step)
         self.assertIn('push: true', step)
@@ -58,17 +58,44 @@ class LatestImageTest(unittest.TestCase):
                       workflow_field(step, 'labels').splitlines())
         self.assertIn("github.event_name == 'push'", step)
         self.assertIn("github.ref == 'refs/heads/main'", step)
+        self.assertIn("github.ref == 'refs/heads/dev'", step)
         self.assertIn("needs.changes.outputs.app == 'true'", step)
         self.assertNotIn('needs.changes.outputs.deployment', step)
+
+    def test_only_dev_and_main_app_pushes_authenticate_and_publish(self):
+        for step in (workflow_step('id: publish'), workflow_step('uses: docker/login-action@v3')):
+            condition = re.search(r'(?m)^        if: (.+)$', step)[1]
+            condition = condition.removeprefix('${{').removesuffix('}}').strip()
+            for event, ref, app, expected in (
+                    ('push', 'dev', 'true', True),
+                    ('push', 'main', 'true', True),
+                    ('pull_request', 'dev', 'true', False),
+                    ('pull_request', 'main', 'true', False),
+                    ('push', 'feature', 'true', False),
+                    ('push', 'dev', 'false', False),
+                    ('push', 'main', 'false', False)):
+                with self.subTest(step=step.splitlines()[0], event=event, ref=ref, app=app):
+                    expression = condition
+                    values = {'github.event_name': event, 'github.ref': 'refs/heads/' + ref,
+                              'needs.changes.result': 'success', 'needs.changes.outputs.app': app}
+                    for key, value in values.items():
+                        expression = expression.replace(key, repr(value))
+                    result = subprocess.run(
+                        [shutil.which('bash'), '-c', '[[ ' + expression + ' ]]'],
+                        cwd=ROOT, text=True, capture_output=True, timeout=5)
+                    self.assertIn(result.returncode, (0, 1), result.stderr)
+                    self.assertEqual(expected, result.returncode == 0, condition)
 
     def test_failed_or_skipped_publish_does_not_trigger_server_deployment(self):
         step = workflow_step('bash .github/scripts/deploy_blue_green.sh')
         self.assertIn("if: steps.publish.outcome == 'success'", step)
         self.assertNotIn('outputs.digest', step)
 
-    def test_server_deployment_uses_same_latest_and_tested_script(self):
+    def test_server_deployment_uses_published_sha_and_existing_ssh_secrets(self):
         step = workflow_step('bash .github/scripts/deploy_blue_green.sh')
-        self.assertIn('APP_IMAGE: ' + IMAGE, step)
+        self.assertIn('APP_IMAGE: ' + IMAGE.removesuffix('latest') + '${{ github.sha }}', step)
+        for name in ('SSH_HOST', 'SSH_USER', 'SSH_PASSWORD'):
+            self.assertIn(name + ': ${{ secrets.' + name + ' }}', step)
         self.assertIn('bash .github/scripts/deploy_blue_green.sh', step)
         self.assertIn("docker pull '$APP_IMAGE'", SCRIPT.read_text())
         self.assertNotIn('docker image inspect', SCRIPT.read_text())
@@ -226,7 +253,8 @@ elif name == 'docker':
             sys.exit(32)
         (config / 'config.json').write_text('fixture authenticated session')
     elif args[:1] == ['pull']:
-        assert args == ['pull', os.environ['APP_IMAGE']], args
+        expected_image = 'ghcr.io/kusitms-34th-bunch/bunch_server:' + os.environ['GITHUB_SHA']
+        assert args == ['pull', expected_image], args
         assert (config / 'config.json').read_text() == 'fixture authenticated session'
         record('pull', config=str(config))
         if failure == 'pull':
@@ -235,8 +263,9 @@ elif name == 'docker':
         raise AssertionError('Unexpected app operation: ' + repr(args))
 elif name == 'python3':
     release = home / 'bunch-deploy/releases' / os.environ['GITHUB_SHA']
+    target = home / ('dev' if os.environ['GITHUB_REF_NAME'] == 'dev' else 'prod')
     assert args == [str(release / 'deploy/blue-green/deploy.py'),
-                    'deploy', '--directory', str(home / 'prod')], args
+                    'deploy', '--sha', os.environ['GITHUB_SHA'], '--directory', str(target)], args
     expected = json.loads(os.environ['RUNTIME_CONTENTS'])
     assert {str(p.relative_to(release)) for p in release.rglob('*') if p.is_file()} == set(expected)
     for name, content in expected.items():
@@ -258,11 +287,13 @@ class DeploymentHandoffTest(unittest.TestCase):
         self.directory = Path(self.temporary.name)
         self.remote = self.directory / 'remote'
         self.prod = self.remote / 'prod'
-        (self.prod / '.blue-green').mkdir(parents=True)
-        (self.prod / 'compose.yaml').write_text('existing server compose\n')
-        (self.prod / '.env').write_text('EXISTING_SERVER_SETTING=preserve-me\n')
-        (self.prod / '.blue-green/active.conf').write_text('existing active app\n')
-        (self.prod / '.blue-green/tunnel-ready').write_text('routing verified\n')
+        self.dev = self.remote / 'dev'
+        for role in (self.prod, self.dev):
+            (role / '.blue-green').mkdir(parents=True)
+            (role / 'compose.yaml').write_text(f'existing {role.name} compose\n')
+            (role / '.env').write_text(f'EXISTING_SERVER_SETTING=preserve-{role.name}\n')
+            (role / '.blue-green/active.conf').write_text(f'existing {role.name} active app\n')
+            (role / '.blue-green/tunnel-ready').write_text('routing verified\n')
         self.original_server_files = self.server_files()
         self.tmp = self.directory / 'tmp'
         self.tmp.mkdir()
@@ -309,7 +340,8 @@ class DeploymentHandoffTest(unittest.TestCase):
                         EVENT_LOG=str(self.log), FIXTURE_REPO=str(self.repo),
                         RUNTIME_CONTENTS=json.dumps(self.contents),
                         REAL_GIT=real_git, REAL_BASH=shutil.which('bash'),
-                        APP_IMAGE=IMAGE, SSH_HOST='fixture.invalid', SSH_USER='fixture',
+                        APP_IMAGE=IMAGE.removesuffix('latest') + sha,
+                        GITHUB_REF_NAME='main', SSH_HOST='fixture.invalid', SSH_USER='fixture',
                         SSH_PASSWORD='fixture-ssh-password', SSH_PORT='2222',
                         GITHUB_TOKEN='fixture-ghcr-token', GITHUB_ACTOR='fixture-bot',
                         GITHUB_SHA=sha, GITHUB_RUN_ID='12345', GITHUB_RUN_ATTEMPT='2',
@@ -320,10 +352,12 @@ class DeploymentHandoffTest(unittest.TestCase):
                                        cwd=ROOT, text=True, stderr=subprocess.PIPE)
 
     def server_files(self):
-        return {str(path.relative_to(self.prod)): path.read_bytes()
-                for path in self.prod.rglob('*') if path.is_file()}
+        return {str(path.relative_to(self.remote)): path.read_bytes()
+                for role in (self.prod, self.dev)
+                for path in role.rglob('*') if path.is_file()}
 
     def run_handoff(self, failure=''):
+        self.log.write_text('')
         result = subprocess.run([self.env['REAL_BASH'], str(SCRIPT)], cwd=ROOT,
                                 env=dict(self.env, FAIL_STAGE=failure),
                                 text=True, capture_output=True, timeout=20)
@@ -340,7 +374,7 @@ class DeploymentHandoffTest(unittest.TestCase):
         self.assertNotIn(self.env['SSH_PASSWORD'], result.stdout + result.stderr)
         return result, events
 
-    def test_uploads_committed_assets_and_deploys_after_pull_in_same_auth_session(self):
+    def test_main_deploys_committed_sha_after_pull_and_preserves_dev(self):
         result, events = self.run_handoff()
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual(['upload', 'ssh', 'login', 'pull', 'deploy'],
@@ -352,6 +386,33 @@ class DeploymentHandoffTest(unittest.TestCase):
                           if path.is_file()})
         for name, content in self.contents.items():
             self.assertEqual(content, (release / name).read_text())
+
+    def test_dev_deploys_committed_sha_to_dev_and_preserves_prod(self):
+        self.env['GITHUB_REF_NAME'] = 'dev'
+        result, events = self.run_handoff()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(['upload', 'ssh', 'login', 'pull', 'deploy'],
+                         [event['event'] for event in events])
+        self.assertEqual(['deploy', '--sha', self.env['GITHUB_SHA'],
+                          '--directory', str(self.dev)], events[-1]['argv'][1:])
+
+    def test_invalid_ref_is_rejected_before_upload(self):
+        for ref in ('feature', 'prod', 'refs/heads/dev', '', '../prod', 'dev; echo unexpected'):
+            with self.subTest(ref=ref):
+                self.env['GITHUB_REF_NAME'] = ref
+                result, events = self.run_handoff()
+                self.assertNotEqual(0, result.returncode)
+                self.assertEqual([], events)
+                self.assertFalse((self.remote / 'bunch-deploy').exists())
+
+    def test_image_not_matching_commit_is_rejected_before_upload(self):
+        for tag in ('latest', '0' * 40):
+            with self.subTest(tag=tag):
+                self.env['APP_IMAGE'] = IMAGE.removesuffix('latest') + tag
+                result, events = self.run_handoff()
+                self.assertNotEqual(0, result.returncode)
+                self.assertEqual([], events)
+                self.assertFalse((self.remote / 'bunch-deploy').exists())
 
     def test_failed_upload_never_opens_auth_session_or_deploys(self):
         result, events = self.run_handoff('upload')

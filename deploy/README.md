@@ -4,11 +4,12 @@
 [환경 계약](../docs/specs/environments.md), 앱 배포 동작은
 [블루그린 계약](../docs/specs/blue-green-deployment.md)을 따른다.
 
-## 운영 배포
+## 개발·운영 배포
 
 최초 Nginx 기동·Tunnel 전환·모니터링 적용은 [블루그린 안내](blue-green/README.md)를 따른다.
-도입 후 앱 이미지 빌드 입력이 바뀐 main push만 latest와 전체 SHA 이미지를 게시하고 운영 `~/prod`의 비활성 슬롯을 전환한다.
-배포 코드·테스트만 바뀌면 검증만 수행한다. 문서만 바뀐 커밋과 dev push는 서버에 자동 배포하지 않는다.
+도입 후 앱 이미지 빌드 입력이 바뀐 dev/main push는 latest와 전체 SHA 이미지를 게시하고
+각각 `~/dev`·`~/prod`의 비활성 슬롯을 해당 실행의 커밋 SHA 이미지로 전환한다. 두 환경의 Nginx는 분리한다.
+배포 코드·테스트만 바뀌면 검증만 수행한다. 문서만 바뀐 커밋은 서버에 자동 배포하지 않는다.
 수동 deploy·rollback·SHA 복구 명령도 위 안내를 사용한다.
 
 서버 Compose·`.env`를 저장소 예제로 덮어쓰지 않는다. 데이터 이전·초기화·복원은 앱 배포에 포함되지 않는다.
