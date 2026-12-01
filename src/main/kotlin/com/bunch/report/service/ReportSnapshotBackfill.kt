@@ -4,12 +4,13 @@ import com.bunch.report.domain.ReportSnapshotRepository
 import org.slf4j.LoggerFactory
 import org.springframework.boot.context.event.ApplicationReadyEvent
 import org.springframework.context.event.EventListener
+import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 
 /**
- * Fills in the snapshots of the reports accepted before they were made, from what is still there. They are marked as
- * filled in, as the values are not those of the time of the report. It only looks at reports with no snapshot, so at
- * every start after the first it finds none.
+ * Fills in the snapshots of the reports that have none, from what is still there: those accepted before snapshots were
+ * made, and those an older version of the application accepts while a deployment overlaps. They are marked as filled
+ * in, as the values are not those of the time of the report.
  */
 @Component
 class ReportSnapshotBackfill(
@@ -18,12 +19,17 @@ class ReportSnapshotBackfill(
 ) {
     private val logger = LoggerFactory.getLogger(javaClass)
 
+    // At the start, and then from time to time. Scheduling is switched on by SchedulingConfig.
     @EventListener(ApplicationReadyEvent::class)
-    fun runAtStart() {
+    @Scheduled(
+        fixedDelayString = "\${report.snapshot-backfill.interval-ms:60000}",
+        initialDelayString = "\${report.snapshot-backfill.interval-ms:60000}"
+    )
+    fun poll() {
         try {
             run()
         } catch (ex: Exception) {
-            // The start goes on; the next one tries again. The message may carry what was reported.
+            // The next run tries again. The message may carry what was reported.
             logger.warn("Report snapshot backfill failed: {}", ex.javaClass.simpleName)
         }
     }

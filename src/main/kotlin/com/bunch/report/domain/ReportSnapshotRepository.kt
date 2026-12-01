@@ -73,9 +73,7 @@ class ReportSnapshotRepository(
                     WHEN r.target_kind = 'BUNDLE' THEN jsonb_build_object(
                         'title', b.title,
                         'publishedAt', b.published_at,
-                        'photoCount', (SELECT count(*) FROM bundle_photos p WHERE p.bundle_id = b.id),
-                        'captions', (SELECT coalesce(jsonb_agg(p.caption ORDER BY p.position), '[]'::jsonb)
-                            FROM bundle_photos p WHERE p.bundle_id = b.id AND p.caption <> ''))
+                        'photoCount', (SELECT count(*) FROM bundle_photos p WHERE p.bundle_id = b.id))
                     ELSE jsonb_build_object(
                         'text', nullif(c.content, ''),
                         'createdAt', c.created_at,

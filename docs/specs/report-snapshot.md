@@ -15,7 +15,7 @@
 
 | 대상 | `content` |
 | --- | --- |
-| 번들 | `title`, `publishedAt`, `photoCount`, `captions`(빈 캡션 제외, 사진 순서) |
+| 번들 | `title`, `publishedAt`, `photoCount` |
 | 댓글·답글 | `text`, `createdAt`, `reply`, `otherReplyCount`, `parent`(`commentId`, `text`, `createdAt`, `bunchName`), `bundle`(`bundleId`, `title`, `publishedAt`, `bunchId`, `bunchName`) |
 | 번치 | `introduction`, `visibility`, `createdAt`, `memberCount`, `bundleCount`(발행), `followerCount`(승인), `blockedByCount`(이 번치를 차단한 번치 수) |
 
@@ -43,14 +43,16 @@
 
 ## 기존 신고 채우기
 
-V60 이전에 접수한 신고는 기동할 때 남아 있는 원본으로 채우고 `backfilled = true`로 표시한다.
+저장값이 없는 신고(V60 이전의 신고, 배포가 겹치는 동안 이전 버전이 접수한 신고)는 기동할 때와 1분마다
+(`report.snapshot-backfill.interval-ms`) 남아 있는 원본으로 채우고 `backfilled = true`로 표시한다.
 값은 신고 시점이 아니라 채운 시점의 것이다. 원본이 없으면 `content`는 빈 객체이고 신고 번치·신고자만 남는다.
 저장값이 없는 신고만 처리하므로 다시 실행해도 바뀌지 않는다.
 
 ## 저장하지 않는 것과 한계
 
 - 이미지(번들 사진, 번치·회원 프로필)는 저장하지 않는다. 삭제 뒤 파일 보존 여부가 정해지지 않았다.
-- 9.3.4의 「번들 설명」에 해당하는 번들 필드는 서버에 없다. 사진 캡션만 저장한다.
+- 9.3.4의 「번들 설명」에 해당하는 번들 필드는 서버에 없어 저장하지 않는다. 사진 캡션은 제품 계약에서 제거된
+  과거 데이터([번들 계약](bundle.md))라 복사하지 않는다.
 - 보존 기간은 정하지 않았다.
 - 대상 삭제 시 자동 「조치」 처리와 조회 API는 후속 이슈다.
 
