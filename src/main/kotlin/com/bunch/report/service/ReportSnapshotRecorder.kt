@@ -24,6 +24,9 @@ class ReportSnapshotRecorder(
         reportId: Long,
         backfilled: Boolean = false
     ) {
+        // A fill is not part of a request that already holds the member, so a withdrawal could run beside it. An
+        // accepted report is left as it is: it holds bunch locks, and waiting for a member there could deadlock.
+        if (backfilled) snapshots.lockContentMembers(reportId)
         if (snapshots.insertContentSnapshot(reportId, clock.instant(), backfilled)) {
             snapshots.insertContentMembers(reportId)
         }
@@ -35,6 +38,7 @@ class ReportSnapshotRecorder(
         reportId: Long,
         backfilled: Boolean = false
     ) {
+        if (backfilled) snapshots.lockProfileMembers(reportId)
         if (snapshots.insertProfileSnapshot(reportId, clock.instant(), backfilled)) {
             snapshots.insertProfileMembers(reportId)
         }

@@ -15,6 +15,19 @@ import java.time.Instant
 class ReportSnapshotRepository(
     private val jdbc: NamedParameterJdbcTemplate
 ) {
+    /**
+     * Holds the members of a report until the transaction ends. A withdrawal locks its member first, so it and a
+     * snapshot made under this lock run one after the other: the snapshot reads what the withdrawal left, or the
+     * withdrawal removes what the snapshot kept.
+     */
+    fun lockContentMembers(reportId: Long) {
+        lock(CONTENT_MEMBER_LOCK, reportId)
+    }
+
+    fun lockProfileMembers(reportId: Long) {
+        lock(PROFILE_MEMBER_LOCK, reportId)
+    }
+
     /** Returns whether the snapshot of a report of a bundle or a comment was made now. */
     fun insertContentSnapshot(
         reportId: Long,
@@ -50,6 +63,13 @@ class ReportSnapshotRepository(
 
     fun findProfileReportsWithoutSnapshot(): List<Long> =
         jdbc.jdbcTemplate.queryForList(PROFILE_WITHOUT_SNAPSHOT, Long::class.javaObjectType)
+
+    private fun lock(
+        sql: String,
+        reportId: Long
+    ) {
+        jdbc.queryForList(sql, MapSqlParameterSource("reportId", reportId), Long::class.javaObjectType)
+    }
 
     private fun parameters(
         reportId: Long,
@@ -98,12 +118,8 @@ class ReportSnapshotRepository(
             WHERE r.id = :reportId
             ON CONFLICT (content_report_id) DO NOTHING"""
 
-        const val CONTENT_MEMBERS = """
-            INSERT INTO report_snapshot_members (snapshot_id, role, member_id, nickname)
-            SELECT s.id, found.role, m.id, m.nickname
-            FROM social_content_reports r
-            JOIN report_snapshots s ON s.content_report_id = r.id
-            CROSS JOIN LATERAL (
+        // The members a report is about, by role. `r` is the report.
+        const val CONTENT_FOUND = """
                 SELECT 'REPORTER' AS role, r.reported_by_member_id AS member_id
                 UNION
                 SELECT 'AUTHOR', c.author_member_id FROM social_comments c
@@ -115,9 +131,25 @@ class ReportSnapshotRepository(
                 UNION
                 SELECT 'PARTICIPANT', p.member_id FROM bundle_participants p
                     WHERE r.target_kind = 'BUNDLE' AND p.bundle_id = r.target_id
-            ) found
+        """
+
+        const val CONTENT_MEMBERS = """
+            INSERT INTO report_snapshot_members (snapshot_id, role, member_id, nickname)
+            SELECT s.id, found.role, m.id, m.nickname
+            FROM social_content_reports r
+            JOIN report_snapshots s ON s.content_report_id = r.id
+            CROSS JOIN LATERAL ($CONTENT_FOUND) found
             JOIN members m ON m.id = found.member_id
             WHERE r.id = :reportId"""
+
+        const val CONTENT_MEMBER_LOCK = """
+            SELECT m.id
+            FROM social_content_reports r
+            CROSS JOIN LATERAL ($CONTENT_FOUND) found
+            JOIN members m ON m.id = found.member_id
+            WHERE r.id = :reportId
+            ORDER BY m.id
+            FOR SHARE OF m"""
 
         const val PROFILE_SNAPSHOT = """
             INSERT INTO report_snapshots (profile_report_id, target_kind, reporter_bunch_name, target_bunch_id,
@@ -143,19 +175,31 @@ class ReportSnapshotRepository(
             WHERE r.id = :reportId
             ON CONFLICT (profile_report_id) DO NOTHING"""
 
+        // The members a report is about, by role. `r` is the report.
+        const val PROFILE_FOUND = """
+                SELECT 'REPORTER' AS role, r.reported_by_member_id AS member_id
+                UNION
+                SELECT 'MAIN_ADMIN', ms.member_id FROM bunch_memberships ms
+                    WHERE ms.bunch_id = r.target_bunch_id AND ms.status = 'ACTIVE' AND ms.role = 'OWNER'
+        """
+
         const val PROFILE_MEMBERS = """
             INSERT INTO report_snapshot_members (snapshot_id, role, member_id, nickname)
             SELECT s.id, found.role, m.id, m.nickname
             FROM bunch_profile_reports r
             JOIN report_snapshots s ON s.profile_report_id = r.id
-            CROSS JOIN LATERAL (
-                SELECT 'REPORTER' AS role, r.reported_by_member_id AS member_id
-                UNION
-                SELECT 'MAIN_ADMIN', ms.member_id FROM bunch_memberships ms
-                    WHERE ms.bunch_id = r.target_bunch_id AND ms.status = 'ACTIVE' AND ms.role = 'OWNER'
-            ) found
+            CROSS JOIN LATERAL ($PROFILE_FOUND) found
             JOIN members m ON m.id = found.member_id
             WHERE r.id = :reportId"""
+
+        const val PROFILE_MEMBER_LOCK = """
+            SELECT m.id
+            FROM bunch_profile_reports r
+            CROSS JOIN LATERAL ($PROFILE_FOUND) found
+            JOIN members m ON m.id = found.member_id
+            WHERE r.id = :reportId
+            ORDER BY m.id
+            FOR SHARE OF m"""
 
         const val FORGET_COMMENT = """
             UPDATE report_snapshots SET content = content - 'text'

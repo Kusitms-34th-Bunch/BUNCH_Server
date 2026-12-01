@@ -8,6 +8,7 @@ import com.bunch.bunch.service.BunchSocialService
 import com.bunch.bundle.domain.Bundle
 import com.bunch.bundle.domain.BundleRepository
 import com.bunch.bundle.domain.BundleStatus
+import com.bunch.member.service.MemberWithdrawalService
 import com.bunch.report.service.ReportSnapshotBackfill
 import com.bunch.report.service.ReportSnapshotRecorder
 import com.bunch.social.dto.CreateSocialCommentRequest
@@ -24,6 +25,9 @@ import org.springframework.test.context.ActiveProfiles
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -51,6 +55,9 @@ class ReportSnapshotIntegrationTest : BunchIntegrationSupport() {
 
     @Autowired
     private lateinit var mapper: ObjectMapper
+
+    @Autowired
+    private lateinit var withdrawal: MemberWithdrawalService
 
     @Test
     fun `a bundle report keeps the bundle after it is changed and deleted`() {
@@ -183,6 +190,46 @@ class ReportSnapshotIntegrationTest : BunchIntegrationSupport() {
         assertThat(snapshot["backfilled"]).isEqualTo(true)
         assertThat(content(snapshot).isEmpty).isTrue()
         assertThat(members(snapshot)).containsExactly("REPORTER" to actor)
+    }
+
+    @Test
+    fun `a fill that runs while a member withdraws keeps nothing of that member`() {
+        val owner = member()
+        val bundle = published(owner, publicBunch(owner))
+        val author = member()
+        publicBunch(author)
+        val comment = write(author, bundle.id, "탈퇴할 사람의 댓글")
+        val actor = member()
+        publicBunch(actor)
+        val report = contentReports.comment(actor, bundle.id, comment, reason()).reportId
+        jdbc.update("DELETE FROM report_snapshots")
+        val withdrawn = CountDownLatch(1)
+        val commit = CountDownLatch(1)
+        val threads = Executors.newFixedThreadPool(2)
+        try {
+            val withdrawalRun = threads.submit {
+                transaction.executeWithoutResult {
+                    withdrawal.withdraw(author)
+                    withdrawn.countDown()
+                    check(commit.await(10, TimeUnit.SECONDS))
+                }
+            }
+            assertThat(withdrawn.await(10, TimeUnit.SECONDS)).isTrue()
+            val fill = threads.submit { backfill.run() }
+            // Long enough for a fill that does not wait to read the comment and finish.
+            runCatching { fill.get(1, TimeUnit.SECONDS) }
+
+            commit.countDown()
+            withdrawalRun.get(10, TimeUnit.SECONDS)
+            fill.get(10, TimeUnit.SECONDS)
+        } finally {
+            commit.countDown()
+            threads.shutdownNow()
+        }
+
+        val snapshot = snapshot("content_report_id", report)
+        assertThat(content(snapshot).toString()).doesNotContain("탈퇴할 사람의 댓글")
+        assertThat(nicknames(snapshot)["AUTHOR"]).isNull()
     }
 
     private fun publicBunch(member: Long): Long = create(member).id.also {
