@@ -217,7 +217,7 @@ class SocialCommentService(
         val row = comments.visible(bundleId, commentId, interaction.actor.bunch.id)
             ?: fail(ErrorCode.RESOURCE_NOT_FOUND)
         if (row.authorMemberId == userId) fail(ErrorCode.FORBIDDEN)
-        if (row.deletedAt != null || row.hiddenAt != null) fail(ErrorCode.RESOURCE_NOT_FOUND)
+        if (row.deletedAt != null) fail(ErrorCode.RESOURCE_NOT_FOUND)
     }
 
     private fun items(userId: Long, current: Long?, rows: List<SocialComment>): List<SocialCommentItem> {
@@ -255,7 +255,7 @@ class SocialCommentService(
                 replyCount = replies[row.id] ?: 0,
                 canDelete = !deleted && row.authorMemberId == userId && current != null,
                 canReply = !deleted && row.parentId == null && current != null,
-                canReport = !deleted && !hidden && row.authorMemberId != userId && current != null
+                canReport = !deleted && row.authorMemberId != userId && current != null
             )
         }
     }

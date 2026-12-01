@@ -90,13 +90,12 @@ class AdminReportActionIntegrationTest : BunchIntegrationSupport() {
         val replies = comments.list(scene.reporter, scene.bundle, scene.root).items
         assertThat(replies.single().hidden).isTrue()
         assertThat(replies.single().content).isEqualTo("운영 정책에 따라 숨겨진 답글이에요.")
-        assertThat(replies.single().canReport).isFalse()
+        assertThat(replies.single().canReport).isTrue()
         val root = comments.list(scene.reporter, scene.bundle).items.single()
         assertThat(root.content).isEqualTo("부모 댓글")
         assertThat(root.replyCount).isEqualTo(1)
         // Every report of the target is handled at once.
         assertThat(statuses()).containsExactly("ACTIONED", "ACTIONED")
-        assertError(ErrorCode.RESOURCE_NOT_FOUND) { report(scene, scene.reply) }
         val detail = detail(number)
         assertThat(detail["comment"]["comments"][1]["content"].asText()).isEqualTo("신고할 답글")
         assertThat(detail["comment"]["comments"][1]["hidden"].asBoolean()).isTrue()
@@ -112,6 +111,22 @@ class AdminReportActionIntegrationTest : BunchIntegrationSupport() {
         assertThat(statuses()).containsExactly("ACTIONED", "ACTIONED")
         assertThat(detail(number)["actions"].map { it["action"].asText() }).containsExactly("UNHIDE", "HIDE")
         unhide(number).expectError(ErrorCode.REPORT_STATE_CONFLICT)
+    }
+
+    @Test
+    fun `a new report of a hidden comment brings it back to the received ones`() {
+        val scene = scene()
+        report(scene, scene.reply)
+        act(number(), "HIDE").andExpect(status().isOk)
+
+        // It can be reported as before (9.3.3 logic 4).
+        report(scene, scene.reply)
+
+        val number = number()
+        assertThat(detail(number)["status"].asText()).isEqualTo("RECEIVED")
+        assertThat(detail(number)["receivedCount"].asInt()).isEqualTo(1)
+        act(number, "DISMISS").andExpect(status().isOk)
+        assertThat(detail(number)["comment"]["comments"][1]["hidden"].asBoolean()).isTrue()
     }
 
     @Test
