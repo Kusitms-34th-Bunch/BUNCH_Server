@@ -22,6 +22,7 @@ jobs:
     outputs:
       app: ${{ steps.paths.outputs.app }}
       monitoring: ${{ steps.paths.outputs.monitoring }}
+      deployment: ${{ steps.paths.outputs.deployment }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,9 +37,11 @@ jobs:
           set -euo pipefail
           app=false
           monitoring=false
+          deployment=false
           if [[ "$BASE" =~ ^0+$ ]]; then
             app=true
             monitoring=true
+            deployment=true
           else
             if [[ "$EVENT_NAME" == 'pull_request' ]]; then
               BASE=$(git merge-base "$BASE" "$HEAD")
@@ -48,12 +51,18 @@ jobs:
             git diff --no-renames --name-only -z "$BASE" "$HEAD" > "$changed"
             while IFS= read -r -d '' path; do
               case "$path" in
-                .github/workflows/ci.yml|deploy/compose.yaml|deploy/.env.example|deploy/blue-green/*)
+                *.md)
+                  ;;
+                .github/workflows/ci.yml|deploy/compose.yaml|deploy/.env.example)
                   app=true
                   monitoring=true
+                  deployment=true
                   ;;
-                src/*|.github/scripts/deploy_blue_green.sh|.github/scripts/tests/test_deploy_image.py|gradle/*|gradlew|gradlew.bat|build.gradle.kts|settings.gradle.kts|gradle.properties|Dockerfile|.dockerignore)
+                src/*|gradle/*|gradlew|gradlew.bat|build.gradle.kts|settings.gradle.kts|gradle.properties|Dockerfile|.dockerignore)
                   app=true
+                  ;;
+                .github/scripts/deploy_blue_green.sh|.github/scripts/tests/test_deploy_image.py|deploy/blue-green/*)
+                  deployment=true
                   ;;
                 deploy/monitoring/*)
                   monitoring=true
@@ -63,10 +72,11 @@ jobs:
           fi
           echo "app=$app" >> "$GITHUB_OUTPUT"
           echo "monitoring=$monitoring" >> "$GITHUB_OUTPUT"
+          echo "deployment=$deployment" >> "$GITHUB_OUTPUT"
 
   build:
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app != 'false' || needs.changes.outputs.monitoring != 'false') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app != 'false' || needs.changes.outputs.monitoring != 'false' || needs.changes.outputs.deployment != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -138,8 +148,12 @@ jobs:
         with:
           context: .
           push: true
-          tags: ghcr.io/kusitms-34th-bunch/bunch_server:latest
-          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          tags: |
+            ghcr.io/kusitms-34th-bunch/bunch_server:latest
+            ghcr.io/kusitms-34th-bunch/bunch_server:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
       - name: Pull published image on server
         if: steps.publish.outcome == 'success'
         env:

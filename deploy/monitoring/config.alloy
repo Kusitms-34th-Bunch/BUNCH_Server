@@ -1,15 +1,26 @@
 // Adapted from wingwogus/hnc-qna at 67c37dc547a18412951f18e8fe5a8d47f9b6b921.
 discovery.docker "app" {
   host = "unix:///var/run/docker.sock"
+  refresh_interval = "5s"
   filter {
     name   = "label"
-    values = ["com.docker.compose.project=bunch", "com.docker.compose.service=app"]
+    values = ["com.docker.compose.project=bunch"]
+  }
+}
+
+discovery.relabel "app_slots" {
+  targets = discovery.docker.app.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = "app|app_green"
+    action        = "keep"
   }
 }
 
 loki.source.docker "app" {
   host       = "unix:///var/run/docker.sock"
-  targets    = discovery.docker.app.targets
+  targets    = discovery.relabel.app_slots.output
   labels     = { service = "bunch", environment = sys.env("MONITORING_ENVIRONMENT") }
   forward_to = [loki.process.app.receiver]
 }

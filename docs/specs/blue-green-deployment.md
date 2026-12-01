@@ -1,57 +1,70 @@
 # 블루그린 앱 배포 계약
 
-관련 이슈: #254. 선행 변경: #251 / #252.
+관련 이슈: #254. 실행 명령은 [배포 안내](../../deploy/blue-green/README.md)를 따른다.
 
-## 범위와 유지 조건
+## 실행 경계
 
-기존 Compose의 `app`을 blue, 같은 서비스 설정을 상속하는 `app_green`을 green으로 사용한다.
-선택 적용하는 overlay로 `Cloudflare Tunnel → nginx:8080 → 활성 슬롯`을 구성한다.
-서버의 기존 `.env`, 프로젝트 이름, DB·Redis·볼륨·사전 마운트·도메인은 유지한다.
-두 슬롯의 앱 이미지는 같은 `ghcr.io/kusitms-34th-bunch/bunch_server:latest`다.
-태그를 pull해도 실행 중인 이전 컨테이너의 이미지 ID는 바뀌지 않는다.
-실제 서버와 Cloudflare 최초 설정 적용은 별도 운영 작업이다.
-앱 변경이 포함된 main push는 기존 SSH 인증으로 공용 latest를 pull한 뒤 운영 `~/prod`를 자동 전환한다.
-dev push는 기존처럼 검증만 실행한다. 자동 초기화·Tunnel 변경·데이터 서비스 재생성은 하지 않는다.
-CI는 해당 커밋의 `deploy/blue-green`만 archive로 전송하고 서버의 커밋별 releases 디렉터리에서 실행한다.
-서버에 기존 `~/prod/compose.yaml`, `.env`, `.blue-green/active.conf`, `.blue-green/tunnel-ready`가 없으면 실패하며 단일 앱 재생성으로 우회하지 않는다.
-CI의 임시 GHCR 인증은 pull과 deploy가 끝날 때까지 유지하고 종료 시 삭제한다.
+- 기존 `app`과 이를 상속한 `app_green` 중 한 슬롯만 새 요청을 받는다.
+  경로는 `Cloudflare Tunnel → nginx:8080 → 활성 앱:8080`이다.
+- 기존 서버 Compose·`.env`·프로젝트 이름·DB·Redis·볼륨·사전·도메인을 유지한다.
+  이미지 선택은 실행 명령에만 적용하며 환경 파일에 기록하지 않는다.
+- 기본 이미지는 `ghcr.io/kusitms-34th-bunch/bunch_server:latest`다.
+  main CI는 검증한 이미지를 latest와 전체 커밋 SHA 태그로 함께 게시한다.
+- Docker HEALTHCHECK는 내부 관리 health를 15초마다 검사한다. 시작 유예 60초, timeout 5초,
+  연속 실패 기준 3회를 유지한다. 새 배포 후보는 Docker healthy가 필수다.
+- 원래 blue에 HEALTHCHECK가 없는 경우 init·현재 활성 검사·보존 컨테이너 rollback에서만
+  실행 상태와 관리 HTTP health·API 응답으로 확인하며 기동을 기다린다. green에는 이 예외를 적용하지 않는다.
 
-## 정상·실패 동작
+## CI와 최초 도입
 
-- 공개 응답의 `X-Bunch-Proxy: blue-green`과 모든 API 별칭 경로 확인 후 운영자가 tunnel-ready를 만든다.
-  init은 이 파일을 자동 생성하지 않으며, 공개 경로 미전환 상태에서 CI가 이전 앱을 정지하지 않게 한다.
-- 최초 init은 정상 응답하는 기존 app 앞에 Nginx만 기동한다. 앱과 데이터 서비스를 재생성하지 않는다.
-  원래 app에 Docker HEALTHCHECK가 없으면 init·활성 검사·rollback에서만 관리 HTTP health와 API 응답을 직접 확인한다.
-  app_green 또는 새 deploy 후보의 Docker HEALTHCHECK 누락은 여전히 실패다.
-- deploy는 환경별 파일 잠금으로 직렬화한다. 활성 슬롯·프록시 응답을 확인한 뒤 비활성 슬롯만 pull/재생성한다.
-- 후보의 Docker healthcheck와 앱 HTTP 응답을 확인한 뒤 활성 설정을 원자 교체하고 nginx -t / reload한다.
-- 프록시 내부 health 응답의 슬롯 식별값을 확인한다. 실패하면 이전 설정으로 reload하고 후보를 보존한다.
-- 정상 전환 뒤 35초 동안 프록시 health를 계속 확인하며 drain하고 이전 앱을 정지한다. Nginx worker 종료 상한은 30초다.
-- rollback은 직전 컨테이너를 pull/재생성 없이 시작해 검사하고 같은 전환 절차를 사용한다.
-  직전 컨테이너는 다음 deploy가 준비 슬롯을 교체하기 전까지만 복구할 수 있다.
-  rollback은 기존 활성 슬롯의 정상 상태를 요구하지 않는다. 복구 전환 확인 뒤의 중단·health 실패는
-  확인되지 않은 장애 슬롯으로 재전환하지 않고 복구 슬롯과 두 컨테이너를 보존하며 실패를 보고한다.
-- SIGINT/SIGTERM은 가능한 경우 이전 설정을 복구한다. SIGKILL/전원 장애 이후에는 상태 확인과 수동 복구가 필요하다.
-- DB·Redis 정지/재생성, 볼륨 삭제, DB 복구, 자동 스키마 downgrade를 실행하지 않는다.
+- 앱 이미지 빌드 입력이 바뀐 main push만 이미지를 게시하고 운영 `~/prod`를 전환한다.
+  공통 CI·기본 Compose·환경 예제 변경도 이미지 빌드 대상으로 본다.
+  배포 코드·테스트만 바뀌면 검증만 수행하며 다음 앱 릴리스에서 실행 파일을 전송한다.
+  문서만 바뀌면 게시·배포하지 않는다. dev push는 검증만 수행한다.
+- CI는 게시한 커밋의 아래 6개 파일만 archive로 전송해 커밋별 releases 경로에서 실행한다.
+  임시 GHCR 인증은 전송 후 pull·전환이 끝날 때까지 유지하고 종료 시 삭제한다.
 
-## 한계와 선행 확인
+  ```text
+  deploy/blue-green/deploy.py
+  deploy/blue-green/compose.yaml
+  deploy/blue-green/monitoring.compose.yaml
+  deploy/blue-green/nginx/nginx.conf
+  deploy/monitoring/config.alloy
+  deploy/monitoring/prometheus.yaml
+  ```
 
-- 두 JVM이 잠시 함께 실행될 CPU·메모리 여유와 DB connection pool 총량을 도입 전에 확인한다.
-- Flyway 변경은 이전 앱과 새 앱이 동시에 사용할 수 있어야 한다. 삭제·이름 변경 등 비호환 마이그레이션은 분리한다.
-- 앱 기동 시 비동기 작업도 실행될 수 있다. 기존 DB lease 경합과 외부 부작용을 릴리스 전에 확인한다.
-- HTTP 요청은 drain 상한 내에서 완료되어야 한다. 더 긴 요청과 WebSocket은 종료될 수 있다.
-- STOMP broker와 presence는 프로세스 메모리다. WebSocket 재연결 및 최신 snapshot 재조회가 필요하다.
-  재연결 중 잠깐 서로 다른 슬롯을 쓰는 클라이언트 간 실시간 동기화까지 보장하지 않는다.
-- 카나리·장기 양쪽 분산·서버 장애 대응·Nginx 자체 교체의 무중단은 범위 밖이다.
+- 기존 운영 Compose·`.env`·`.blue-green/active.conf`·`.blue-green/tunnel-ready`가 없으면
+  인증·앱 배포 전에 실패한다. CI는 init·Cloudflare 변경·데이터 서비스 재생성을 하지 않는다.
+- init은 정상 응답하는 기존 앱 앞에 Nginx만 기동한다. 공개 API와 모든 별칭이 Nginx를 경유해
+  `X-Bunch-Proxy: blue-green`을 반환하는지 운영자가 확인한 뒤 tunnel-ready를 만든다.
+  init은 이 파일을 만들지 않는다. 공개 경로를 app으로 되돌리면 확인 파일도 제거한다.
+- Nginx·모니터링 정적 설정과 마운트 변경은 별도 운영 적용이다. 실행 중인 마운트 경로는 보존한다.
 
-## 구현·검증 순서
+## 전환과 복구
 
-1. 기존 서비스를 상속하는 overlay와 Nginx 설정을 추가한다.
-2. init/deploy/rollback 스크립트에 health gate, 원자 설정 교체, 직렬화, 복구를 구현한다.
-3. 실제 로컬 Nginx와 HTTP stub으로 연속 요청, 후보 실패, 왕복 전환과 rollback을 검증한다.
-4. CI에서 배포 테스트와 설정 검증을 실행하고 최초 도입·복구 절차를 문서화한다.
-5. main CI의 게시 성공 → 같은 커밋 자산 전송 → 임시 인증 → pull → 운영 전환을 연결하고
-   실패 시 다음 단계가 실행되지 않음을 격리된 SSH/Docker stub으로 검증한다.
+- 환경별 파일 잠금으로 배포를 직렬화한다. 일반 deploy는 활성 슬롯이 정상인지 먼저 확인한다.
+- 자동 배포는 비활성 슬롯만 pull하고 `up -d --wait --wait-timeout 180 --no-deps`로 준비한다.
+  후보 health와 API 루트 응답을 확인한 뒤 활성 설정을 원자 교체하고 nginx -t·reload한다.
+  루트의 200·401·403·404 응답은 기동 확인이며 업무 기능 성공까지 증명하지 않는다.
+- 프록시 내부 health와 정확한 슬롯 식별값으로 전환을 확인한다. 35초 drain 동안 검사한 뒤
+  이전 앱만 정지한다. Nginx worker 종료 상한은 30초, Docker stop 유예는 45초다.
+- 후보 준비 실패는 후보만 정지하고 기존 슬롯을 유지한다. 전환·drain 실패는 가능한 경우 이전 설정을
+  복원하고 실패를 반환한다. 복구 확인도 실패하면 두 슬롯과 상태를 남기고 수동 확인한다.
+- 인자 없는 rollback은 직전 컨테이너를 pull·재생성 없이 시작한다. 다음 배포가 준비 슬롯을 교체하기 전까지만 가능하다.
+  `rollback --sha <전체 40자리 SHA>`는 해당 이미지를 비활성 슬롯에 pull·기동한 뒤 같은 전환 절차를 사용한다.
+  rollback은 장애 난 현재 슬롯의 정상 상태를 요구하지 않는다.
+- rollback에서 복구 슬롯 전환을 확인한 뒤 장애·중단이 발생하면 확인되지 않은 장애 슬롯으로 되돌리지 않는다.
+  두 컨테이너를 보존하고 실패를 보고한다. SIGKILL·전원 장애 이후에는 상태와 실제 경로를 수동 확인한다.
+- DB·Redis 정지·재생성, 볼륨 삭제·복원, Flyway downgrade는 수행하지 않는다.
 
-[Nginx reload](https://nginx.org/en/docs/control.html)와
-[worker 종료 상한](https://nginx.org/en/docs/ngx_core_module.html#worker_shutdown_timeout)을 사용한다.
+## 한계와 검증 기준
+
+두 JVM의 자원·DB pool 여유와 구·신 버전의 스키마 호환성이 필요하다.
+앱 기동 중 워커도 실행될 수 있으므로 DB lease 경합·재시도·외부 부작용을 확인한다.
+30초보다 긴 요청과 WebSocket은 종료될 수 있다. STOMP·presence는 메모리 상태이므로
+재연결 후 snapshot을 다시 읽어야 하며 전환 중 양 슬롯 간 실시간 동기화는 보장하지 않는다.
+서버·DB 장애, Nginx 자체 교체, 장기 다중 슬롯 분산은 이 배포의 보장 범위 밖이다.
+
+자동 검증은 후보 실패·왕복 전환·보존 컨테이너 및 SHA 복구·연속 HTTP·진행 중 요청과
+CI 전송 파일·인증 생명주기·실패 전파·실행 조건을 확인한다.
+실제 공개 경로·업로드·WebSocket 재연결·양 슬롯 로그 수집은 별도 도입 확인이다.

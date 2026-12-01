@@ -115,8 +115,6 @@ class DockerSmokeTest(unittest.TestCase):
         self.assets.mkdir()
         shutil.copy2(ROOT / 'compose.yaml', self.assets / 'compose.yaml')
         shutil.copytree(ROOT / 'nginx', self.assets / 'nginx')
-        if (ROOT / 'monitoring').exists():
-            shutil.copytree(ROOT / 'monitoring', self.assets / 'monitoring')
         nginx_config = self.assets / 'nginx/nginx.conf'
         nginx_config.write_text(nginx_config.read_text().replace('worker_shutdown_timeout 30s;',
                                                                'worker_shutdown_timeout 3s;'))
@@ -296,8 +294,10 @@ services:
         original_active = self.deployment.active_file.read_bytes()
         (self.control / 'fail-blue').touch()
         self.deployment.health_timeout = 4
-        with self.assertRaisesRegex(RuntimeError, 'did not become healthy'):
+        with self.assertRaises(subprocess.CalledProcessError) as failed:
             self.deployment.execute('deploy')
+        self.assertIn('--wait', failed.exception.cmd)
+        self.assertIn('--wait-timeout', failed.exception.cmd)
         self.assertEqual(self.deployment.active_file.read_bytes(), original_active)
         self.assertEqual(self.container_state('app_green'), (retained_green, True))
         self.assertFalse(self.container_state('app')[1])

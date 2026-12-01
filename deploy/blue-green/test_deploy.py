@@ -12,6 +12,8 @@ from unittest.mock import Mock, call, patch
 SPEC = importlib.util.spec_from_file_location('blue_green_deploy', Path(__file__).with_name('deploy.py'))
 deploy = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(deploy)
+SHA = '0123456789abcdef0123456789abcdef01234567'
+SHA_IMAGE = deploy.IMAGE.rsplit(':', 1)[0] + ':' + SHA
 
 
 class DeploymentTest(unittest.TestCase):
@@ -58,6 +60,58 @@ class DeploymentTest(unittest.TestCase):
         self.assertNotIn(('stop', 'app'), self.events)
         self.assertFalse(any('reload' in event for event in self.events))
         self.deployment.proxy.assert_called_once_with('app', 'app')
+
+    def test_compose_wait_failure_stops_inactive_candidate_and_keeps_old_serving(self):
+        original = self.deployment.active_file.read_bytes()
+        original_dc = self.deployment.dc.side_effect
+
+        def dc(*args, capture=False):
+            result = original_dc(*args, capture=capture)
+            if args[0] == 'up' and '--wait' in args:
+                raise subprocess.CalledProcessError(1, args)
+            return result
+
+        self.deployment.dc.side_effect = dc
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.deployment.execute('deploy')
+        self.assertEqual(self.deployment.active_file.read_bytes(), original)
+        mutations = [event for event in self.events if event[0] in ('pull', 'up', 'start', 'stop')]
+        self.assertEqual([event[-1] for event in mutations], ['app_green', 'app_green', 'app_green'])
+        self.assertEqual(mutations[-1], ('stop', 'app_green'))
+        self.deployment.healthy.assert_called_once_with('app', allow_legacy=True)
+        self.deployment.proxy.assert_called_once_with('app', 'app')
+        self.assertFalse(any('reload' in event for event in self.events))
+
+    def test_sha_rollback_pulls_and_waits_only_inactive_slot_using_requested_image(self):
+        selected = deploy.Deployment(self.deployment.directory, health_timeout=17, image=SHA_IMAGE)
+        for method in ('dc', 'run', 'healthy', 'proxy'):
+            setattr(selected, method, getattr(self.deployment, method))
+        self.deployment = selected
+        self.model['services']['app_green']['image'] = SHA_IMAGE
+        self.assertEqual(selected.image, SHA_IMAGE)
+        self.assertEqual(selected.env['APP_IMAGE'], SHA_IMAGE)
+        for active, candidate in (('app', 'app_green'), ('app_green', 'app')):
+            with self.subTest(active=active):
+                selected.write_active(active)
+                self.events.clear()
+                selected.healthy.reset_mock()
+                selected.execute('rollback')
+                self.assertEqual(selected.active(), candidate)
+                mutations = [event for event in self.events if event[0] in ('pull', 'up', 'start', 'stop')]
+                self.assertEqual(mutations,
+                                 [('pull', candidate),
+                                  ('up', '-d', '--no-deps', '--pull', 'never', '--force-recreate',
+                                   '--wait', '--wait-timeout', '17', candidate),
+                                  ('stop', active)])
+                selected.healthy.assert_called_once_with(candidate)
+
+    def test_requested_sha_image_gate_rejects_latest_even_when_it_is_default_image(self):
+        selected = deploy.Deployment(self.deployment.directory, image=SHA_IMAGE)
+        selected.dc = self.deployment.dc
+        selected.run = self.deployment.run
+        with self.assertRaisesRegex(RuntimeError, 'APP_IMAGE'):
+            selected.execute('rollback')
+        self.assertEqual(self.events, [('config', '--quiet'), ('config', '--format', 'json')])
 
     def test_switch_configuration_or_reload_failure_restores_previous_slot(self):
         for failing_command in ('-t', 'reload'):
@@ -157,7 +211,8 @@ class DeploymentTest(unittest.TestCase):
                                  [call(active, allow_legacy=True), call(candidate)])
                 self.assertEqual(self.deployment.active(), candidate)
                 self.assertIn(('pull', candidate), self.events)
-                self.assertIn(('up', '-d', '--no-deps', '--pull', 'never', '--force-recreate', candidate),
+                self.assertIn(('up', '-d', '--no-deps', '--pull', 'never', '--force-recreate',
+                               '--wait', '--wait-timeout', '1', candidate),
                               self.events)
                 self.assertNotIn(('pull', active), self.events)
                 mutations = [event for event in self.events if event[0] in ('pull', 'up', 'start', 'stop')]
@@ -175,12 +230,14 @@ class DeploymentTest(unittest.TestCase):
         self.assertIn(('start', 'app'), self.events)
         self.assertIn(('stop', 'app_green'), self.events)
         self.assertFalse(any(event[0] in ('pull', 'up', 'rm', 'down') for event in self.events))
+        self.assertEqual(self.deployment.env['APP_IMAGE'], deploy.IMAGE)
 
     def test_interrupted_previous_drain_finishes_before_recreating_running_candidate(self):
         self.deployment.run.return_value = 'true'
         self.sleep.side_effect = self.advance_clock
         self.deployment.execute('deploy')
-        recreate = ('up', '-d', '--no-deps', '--pull', 'never', '--force-recreate', 'app_green')
+        recreate = ('up', '-d', '--no-deps', '--pull', 'never', '--force-recreate',
+                    '--wait', '--wait-timeout', '1', 'app_green')
         first_wait = next(event for event in self.events if event[0] == 'sleep')
         self.assertLess(self.events.index(first_wait), self.events.index(recreate))
         self.assertEqual(self.sleep.call_args_list[0], call(deploy.DRAIN_SECONDS))
@@ -247,6 +304,35 @@ class DeploymentTest(unittest.TestCase):
             self.deployment.execute('init')
         self.assertEqual(self.deployment.active(), 'app_green')
         self.assertEqual(self.events, [('config', '--quiet'), ('config', '--format', 'json')])
+
+
+class CommandLineTest(unittest.TestCase):
+    def test_sha_rollback_passes_full_commit_image_to_deployment(self):
+        with patch.object(deploy.sys, 'argv', ['deploy.py', 'rollback', '--sha', SHA,
+                                              '--directory', '/unused-test-directory']), \
+                patch.object(deploy, 'Deployment') as constructor, \
+                patch.object(deploy.signal, 'signal'):
+            self.assertEqual(deploy.main(), 0)
+        constructor.assert_called_once()
+        passed_arguments = list(constructor.call_args.args) + list(constructor.call_args.kwargs.values())
+        self.assertIn(SHA_IMAGE, passed_arguments)
+        constructor.return_value.execute.assert_called_once_with('rollback')
+
+    def test_invalid_sha_or_sha_on_other_actions_refuses_before_docker_is_called(self):
+        arguments = [('rollback', sha) for sha in ('', '1234567', 'a' * 39, 'a' * 41, 'g' * 40, 'latest')]
+        arguments += [('init', SHA), ('deploy', SHA)]
+        for action, sha in arguments:
+            with self.subTest(action=action, sha=sha), \
+                    patch.object(deploy.sys, 'argv', ['deploy.py', action, '--sha', sha]), \
+                    patch.object(deploy, 'Deployment') as constructor, \
+                    patch.object(deploy.subprocess, 'run') as run, \
+                    patch.object(deploy.sys, 'stderr'), \
+                    patch.object(deploy.signal, 'signal'):
+                with self.assertRaises(SystemExit) as raised:
+                    deploy.main()
+                self.assertEqual(raised.exception.code, 2)
+                constructor.assert_not_called()
+                run.assert_not_called()
 
 
 class HealthGateTest(unittest.TestCase):

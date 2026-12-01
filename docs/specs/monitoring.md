@@ -11,9 +11,9 @@ BUNCH 단일 운영 서버의 요청 로그·메트릭을 Grafana 대시보드 �
 | 구성 | 책임·내부 연결 |
 | --- | --- |
 | Actuator·Micrometer Prometheus | 앱 `8081`에서 health·Prometheus 제공 |
-| Alloy | Compose project `bunch`, service `app`의 Docker 로그 → Loki |
+| Alloy | Compose project `bunch`, service `app`·`app_green`의 Docker 로그 → Loki |
 | Loki | 요청 로그 보관·최근 1분 5xx 집계, 내부 `3100` |
-| Prometheus | `app:8081/actuator/prometheus` 수집, 내부 `9090` |
+| Prometheus | `nginx:8081/actuator/prometheus` 수집, 내부 `9090` |
 | Grafana | 메트릭·로그 대시보드, 두 알림 평가·Discord 전송, 내부 `3000` |
 
 `deploy/compose.yaml`과 `deploy/monitoring/`이 실행 설정의 원본이다.
@@ -21,23 +21,17 @@ BUNCH 단일 운영 서버의 요청 로그·메트릭을 Grafana 대시보드 �
 전송 서버·recording rule·배포 이력 시스템은 두지 않는다.
 외부 HTTPS·호스트 전체·Tunnel·DB/Redis 전용 감시, 고가용성과 분산 추적은 범위 밖이다.
 
-## 선택 적용: 블루그린 배포
+## 블루그린 수집
 
-기본 Compose와 `deploy/monitoring/`의 수집 설정은 유지한다.
-[블루그린 배포 계약](blue-green-deployment.md)에 따른 overlay에서만
-`deploy/blue-green/monitoring/`의 파일을 기존 Alloy·Prometheus 설정 경로에 마운트한다.
-서버의 기존 환경 파일·자격 증명·프로젝트 이름·모니터링 데이터 볼륨은 바꾸지 않는다.
+`deploy/monitoring/config.alloy`와 `prometheus.yaml`을 단일 원본으로 사용한다.
+[블루그린 배포](blue-green-deployment.md)의 모니터링 overlay도 이 파일을 마운트하며,
+기존 환경 파일·자격 증명·프로젝트 이름·데이터 볼륨은 유지한다.
 
-- Prometheus는 `nginx:8081/actuator/prometheus`에서 활성 슬롯만 수집한다.
-  job `bunch`와 수집 간격 15초를 유지하므로 기존 대시보드·알림을 사용한다.
-  Nginx 관리 포트는 내부 전용이며 공개 API 포트나 Tunnel에 노출하지 않는다.
-- Alloy는 Docker discovery의 `com.docker.compose.project=bunch` 필터를 유지하고,
-  service 라벨을 `app|app_green` 정규식으로 제한하여 두 슬롯의 로그를 수집한다.
-  discovery 갱신 간격은 이 설정에서만 5초다. 다른 프로젝트나 데이터 서비스는 수집하지 않는다.
-- 기존 multiline·structured metadata·Loki 인덱스 라벨 `service / environment`는 유지한다.
-  두 슬롯이 함께 실행되는 동안 후보·drain 중인 앱의 요청 종료 로그도 5xx 집계에 포함된다.
-- 설정 validator 통과는 전환 후 메트릭·양쪽 슬롯 로그 수집의 실행 증거가 아니다.
-  활성 슬롯 전환·rollback 후 수집 확인은 별도 블루그린 통합 검증과 도입 확인에서 수행한다.
+- Prometheus는 Nginx 관리 포트에서 활성 슬롯만 수집한다. job `bunch`와 간격 15초를 유지한다.
+- Alloy는 project `bunch`로 제한한 뒤 service `app|app_green`을 선택하고 5초마다 발견 대상을 갱신한다.
+  두 슬롯의 요청 종료 로그는 함께 5xx 집계에 포함된다. 다른 프로젝트·데이터 서비스는 제외한다.
+- Nginx 관리 포트는 내부 전용이다. 전환·rollback 후 수집과 양쪽 슬롯 로그는 도입 시 확인한다.
+  설정 validator 통과만으로 실제 수집 성공을 주장하지 않는다.
 
 ## 앱 관측 계약
 
@@ -93,8 +87,7 @@ Discord 전송 시간이 더해진다. `group_wait: 0s`는 추가 묶음 대기�
 10초 내 수신을 보장하지 않는다. 수집이 1분 창보다 늦으면 놓칠 수 있다.
 
 최초 기동은 이미지 pull·컨테이너 준비·Grafana 프로비저닝·Alloy 연결·첫 scrape와 평가까지 필요하다.
-Grafana/Loki가 준비되기 전에는 즉시 탐지할 수 없다. Docker 대상 발견은 기본 설정에서 1분,
-블루그린 전용 설정에서 5초 간격으로 갱신하므로 앱 재생성 후 새 대상 연결에도 지연이 추가될 수 있다.
+Grafana/Loki가 준비되기 전에는 즉시 탐지할 수 없다. Docker 대상 발견은 5초 간격으로 갱신하므로 앱 재생성 후 새 대상 연결에도 지연이 추가될 수 있다.
 앱 수집 중단 탐지에는 다음 scrape까지의 시간,
 다음 평가까지의 시간, `for: 1m`과 전송 시간이 더해진다. Prometheus 수집 간격은 15초다.
 기동/규칙 재설정 시 pending 상태가 다시 시작될 수 있어 재기동 직후의 즉시 장애 알림도 보장하지 않는다.
@@ -131,18 +124,13 @@ HTTP 지연 p95, JVM 힙·Hikari 풀과 요청 로그를 확인하고 traceId/ev
 ## 배포·검증
 
 [배포 안내](../../deploy/README.md)에 따라 운영 프로젝트와 네트워크를 공유하고 운영 앱만 수집한다.
-모니터링 설정은 `~/monitoring`에 두고 `~/prod`에서 해당 서비스에 수동 적용한다. CI는 설정을 검증한다.
+실행 명령과 서버 마운트 적용은 [블루그린 안내](../../deploy/blue-green/README.md)를 따른다. CI는 설정을 검증한다.
 
 자동 검증은 다음과 같다. 실제 실행 결과는 완료 보고에 남기며 이 목록 자체가 통과 증거는 아니다.
 
-```bash
-test -f deploy/.env || cp deploy/.env.example deploy/.env
-bash deploy/monitoring/check.sh
-python3 deploy/monitoring/smoke_test.py
-DB_URL=jdbc:postgresql://localhost:5432/bunch_test ./gradlew clean build
-```
+로컬 실행 명령은 [배포 안내의 검증 절차](../../deploy/README.md#로컬-검증)에 둔다.
 
-- 설정 검사: 비밀값 출력 없는 기본 Compose `config --quiet`, 기본·블루그린 Prometheus/Alloy 설정과 Loki 설정.
+- 설정 검사: 비밀값 출력 없는 기본 Compose `config --quiet`, 단일 Prometheus/Alloy 설정과 Loki 설정.
   overlay 병합은 별도 블루그린 검증에서 검사하며 Grafana 프로비저닝은 아래 smoke에서 확인한다.
 - 로컬 HTTP stub: 실제 Grafana/Loki를 기동해 요청 종료 로그의 5xx 조회와 알림 프로비저닝·전송을 검증.
   stub는 운영 Discord를 호출하지 않는다. 이 smoke는 로그를 Loki에 직접 넣고 수집 대상을 치환하므로

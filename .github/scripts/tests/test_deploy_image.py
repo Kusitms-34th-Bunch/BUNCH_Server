@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -12,34 +13,160 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 IMAGE = "ghcr.io/kusitms-34th-bunch/bunch_server:latest"
 SCRIPT = ROOT / '.github/scripts/deploy_blue_green.sh'
+RUNTIME_FILES = (
+    'deploy/blue-green/deploy.py',
+    'deploy/blue-green/compose.yaml',
+    'deploy/blue-green/monitoring.compose.yaml',
+    'deploy/blue-green/nginx/nginx.conf',
+    'deploy/monitoring/config.alloy',
+    'deploy/monitoring/prometheus.yaml',
+)
+
+
+def workflow_step(containing):
+    """Find a step by executable/id rather than its editable display name."""
+    workflow = (ROOT / '.github/workflows/ci.yml').read_text()
+    matches = [step for step in re.split(r'(?m)^      - ', workflow)[1:]
+               if containing in step]
+    if len(matches) != 1:
+        raise AssertionError(f'Expected one step containing {containing!r}, got {len(matches)}')
+    return matches[0]
+
+
+def workflow_field(step, name):
+    match = re.search(r'(?m)^          ' + name + r': ([^\n]+)\n', step)
+    if match is None:
+        raise AssertionError(f'Missing {name} field')
+    if match[1].strip() != '|':
+        return match[1]
+    lines = []
+    for line in step[match.end():].splitlines():
+        if line.strip() and not line.startswith('            '):
+            break
+        lines.append(line.strip())
+    return '\n'.join(lines)
 
 
 class LatestImageTest(unittest.TestCase):
-    def step(self, name):
-        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
-        return workflow.split(f'      - name: {name}\n', 1)[1].split('\n      - name:', 1)[0]
-
-    def test_publish_keeps_build_push_action_and_main_only_common_latest(self):
-        step = self.step('Build and push image')
+    def test_main_app_publish_keeps_latest_and_adds_sha_tag_and_revision(self):
+        step = workflow_step('id: publish')
         self.assertIn('uses: docker/build-push-action@v6', step)
         self.assertIn('push: true', step)
-        self.assertIn('tags: ' + IMAGE, step)
+        self.assertEqual({IMAGE, IMAGE.removesuffix('latest') + '${{ github.sha }}'},
+                         set(workflow_field(step, 'tags').splitlines()))
+        self.assertIn('org.opencontainers.image.revision=${{ github.sha }}',
+                      workflow_field(step, 'labels').splitlines())
         self.assertIn("github.event_name == 'push'", step)
         self.assertIn("github.ref == 'refs/heads/main'", step)
         self.assertIn("needs.changes.outputs.app == 'true'", step)
-        self.assertNotIn('tags: ghcr.io/kusitms-34th-bunch/bunch_server:${{ github.sha }}', step)
+        self.assertNotIn('needs.changes.outputs.deployment', step)
 
     def test_failed_or_skipped_publish_does_not_trigger_server_deployment(self):
-        step = self.step('Pull published image on server')
+        step = workflow_step('bash .github/scripts/deploy_blue_green.sh')
         self.assertIn("if: steps.publish.outcome == 'success'", step)
         self.assertNotIn('outputs.digest', step)
 
     def test_server_deployment_uses_same_latest_and_tested_script(self):
-        step = self.step('Pull published image on server')
+        step = workflow_step('bash .github/scripts/deploy_blue_green.sh')
         self.assertIn('APP_IMAGE: ' + IMAGE, step)
         self.assertIn('bash .github/scripts/deploy_blue_green.sh', step)
         self.assertIn("docker pull '$APP_IMAGE'", SCRIPT.read_text())
         self.assertNotIn('docker image inspect', SCRIPT.read_text())
+
+    def test_build_includes_deployment_only_changes(self):
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
+        build = workflow.split('\n  build:\n', 1)[1].split('\n    runs-on:', 1)[0]
+        self.assertIn("needs.changes.outputs.deployment != 'false'", build)
+        self.assertIn('deployment: ${{ steps.paths.outputs.deployment }}', workflow)
+
+
+class ChangeDetectionTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix='bunch-ci-paths-')
+        self.addCleanup(temporary.cleanup)
+        self.directory = Path(temporary.name)
+        self.repo = self.directory / 'repo'
+        self.repo.mkdir()
+        self.git('init', '--quiet')
+        (self.repo / 'fixture').write_text('base\n')
+        self.commit()
+
+    def git(self, *args):
+        return subprocess.check_output(
+            [shutil.which('git'), '-C', str(self.repo), *args],
+            cwd=ROOT, text=True, stderr=subprocess.PIPE)
+
+    def commit(self):
+        self.git('add', '--force', '.')
+        self.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                 '-c', 'core.hooksPath=/dev/null', 'commit', '--quiet', '-m', 'Fixture change')
+        return self.git('rev-parse', 'HEAD').strip()
+
+    def classify(self, paths, event='push', initial_push=False):
+        base = self.git('rev-parse', 'HEAD').strip()
+        for name in paths:
+            path = self.repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open('a') as stream:
+                stream.write('changed\n')
+        head = self.commit()
+        step = workflow_step('id: paths')
+        lines = []
+        for line in step.split('        run: |\n', 1)[1].splitlines():
+            if line.strip() and not line.startswith('          '):
+                break
+            lines.append(line)
+        block = textwrap.dedent('\n'.join(lines))
+        output = self.directory / 'outputs'
+        output.write_text('')
+        # Run from the isolated checkout, then explicitly cd only into this
+        # test's own temporary Git fixture for the actual diff implementation.
+        env = dict(os.environ, BASE='0' * 40 if initial_push else base,
+                   HEAD=head, EVENT_NAME=event, GITHUB_OUTPUT=str(output),
+                   FIXTURE_REPO=str(self.repo), TMPDIR=str(self.directory))
+        result = subprocess.run([shutil.which('bash'), '-c', 'cd "$FIXTURE_REPO"\n' + block],
+                                cwd=ROOT, env=env, capture_output=True, text=True, timeout=10)
+        self.assertEqual(0, result.returncode, result.stderr)
+        return dict(line.split('=', 1) for line in output.read_text().splitlines())
+
+    def test_changed_paths_select_only_required_jobs(self):
+        all_false = dict(app='false', monitoring='false', deployment='false')
+        cases = [
+            (['docs/deployment.md'], all_false),
+            (['deploy/blue-green/README.md'], all_false),
+            (['deploy/monitoring/README.md'], all_false),
+            (['src/README.md'], all_false),
+            (['deploy/blue-green/deploy.py'], dict(all_false, deployment='true')),
+            (['deploy/blue-green/compose.yaml'], dict(all_false, deployment='true')),
+            (['deploy/blue-green/monitoring.compose.yaml'], dict(all_false, deployment='true')),
+            (['deploy/blue-green/nginx/nginx.conf'], dict(all_false, deployment='true')),
+            (['deploy/blue-green/test_deploy.py'], dict(all_false, deployment='true')),
+            (['.github/scripts/deploy_blue_green.sh'], dict(all_false, deployment='true')),
+            (['.github/scripts/tests/test_deploy_image.py'], dict(all_false, deployment='true')),
+            (['src/main/kotlin/com/bunch/Example.kt'], dict(all_false, app='true')),
+            (['Dockerfile'], dict(all_false, app='true')),
+            (['deploy/monitoring/config.alloy'], dict(all_false, monitoring='true')),
+            (['deploy/monitoring/prometheus.yaml'], dict(all_false, monitoring='true')),
+            (['.github/workflows/ci.yml'], dict.fromkeys(all_false, 'true')),
+            (['deploy/compose.yaml'], dict.fromkeys(all_false, 'true')),
+            (['deploy/.env.example'], dict.fromkeys(all_false, 'true')),
+        ]
+        for paths, expected in cases:
+            with self.subTest(paths=paths):
+                self.assertEqual(expected, self.classify(paths))
+
+    def test_combined_changes_keep_each_relevant_job(self):
+        self.assertEqual(dict(app='true', monitoring='true', deployment='true'),
+                         self.classify(['Dockerfile', 'deploy/blue-green/deploy.py',
+                                        'deploy/monitoring/config.alloy']))
+
+    def test_pull_request_diff_runs_the_same_path_classifier(self):
+        self.assertEqual(dict(app='false', monitoring='false', deployment='true'),
+                         self.classify(['deploy/blue-green/deploy.py'], event='pull_request'))
+
+    def test_initial_push_requires_all_jobs(self):
+        self.assertEqual(dict(app='true', monitoring='true', deployment='true'),
+                         self.classify(['docs/README.md'], initial_push=True))
 
 
 # Use the real interpreter directly, including for the python3 fake. Git archives
@@ -79,11 +206,8 @@ elif name == 'scp':
     assert destination.startswith('fixture@fixture.invalid:'), destination
     with tarfile.open(source) as archive:
         members = archive.getnames()
-        assert members and all(member.name.startswith('deploy/blue-green')
-                               or (member.name == 'deploy' and member.isdir())
-                               for member in archive.getmembers()), members
-        assert not any(Path(p).name == '.env' or '.blue-green' in Path(p).parts
-                       for p in members), members
+        files = {member.name for member in archive.getmembers() if not member.isdir()}
+        assert files == set(json.loads(os.environ['RUNTIME_CONTENTS'])), members
     shutil.copyfile(source, home / destination.split(':', 1)[1])
 elif name == 'ssh':
     assert args[-2] == 'fixture@fixture.invalid', args
@@ -113,9 +237,10 @@ elif name == 'python3':
     release = home / 'bunch-deploy/releases' / os.environ['GITHUB_SHA']
     assert args == [str(release / 'deploy/blue-green/deploy.py'),
                     'deploy', '--directory', str(home / 'prod')], args
-    assert Path(args[0]).read_text() == 'committed deployment script\n'
-    assert (release / 'deploy/blue-green/nginx.conf').read_text() == 'committed nginx\n'
-    assert not list(release.rglob('.env'))
+    expected = json.loads(os.environ['RUNTIME_CONTENTS'])
+    assert {str(p.relative_to(release)) for p in release.rglob('*') if p.is_file()} == set(expected)
+    for name, content in expected.items():
+        assert (release / name).read_text() == content, name
     config = Path(os.environ['DOCKER_CONFIG'])
     assert (config / 'config.json').read_text() == 'fixture authenticated session'
     record('deploy', config=str(config), argv=args)
@@ -144,12 +269,19 @@ class DeploymentHandoffTest(unittest.TestCase):
         self.log = self.directory / 'events.jsonl'
 
         self.repo = self.directory / 'repo'
-        assets = self.repo / 'deploy/blue-green'
-        assets.mkdir(parents=True)
-        (assets / 'deploy.py').write_text('committed deployment script\n')
-        (assets / 'nginx.conf').write_text('committed nginx\n')
-        (self.repo / '.env').write_text('DO_NOT_ARCHIVE=fixture\n')
-        (self.repo / 'deploy/.env').write_text('DO_NOT_ARCHIVE=fixture\n')
+        self.contents = {name: f'committed {name}\n' for name in RUNTIME_FILES}
+        for name, content in self.contents.items():
+            path = self.repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content)
+        for name in ('.env', 'deploy/.env', 'deploy/blue-green/.env',
+                     'deploy/blue-green/.blue-green/active.conf',
+                     'deploy/blue-green/README.md', 'deploy/blue-green/test_deploy.py',
+                     'deploy/blue-green/smoke_test.py', 'deploy/monitoring/README.md',
+                     'deploy/monitoring/smoke_test.py', 'docs/deployment.md'):
+            path = self.repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('DO_NOT_ARCHIVE=fixture\n')
         real_git = shutil.which('git')
         self.git(real_git, 'init', '--quiet')
         self.git(real_git, 'add', '--force', '.')
@@ -158,13 +290,13 @@ class DeploymentHandoffTest(unittest.TestCase):
         sha = self.git(real_git, 'rev-parse', 'HEAD').strip()
         # Both HEAD and the working tree differ from the published commit, so
         # accidentally archiving either instead of GITHUB_SHA is observable.
-        (assets / 'deploy.py').write_text('newer committed wrong script\n')
-        (assets / 'nginx.conf').write_text('newer committed wrong nginx\n')
+        for name in self.contents:
+            (self.repo / name).write_text('newer committed wrong asset\n')
         self.git(real_git, 'add', '.')
         self.git(real_git, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
                  '-c', 'core.hooksPath=/dev/null', 'commit', '--quiet', '-m', 'Newer assets')
-        (assets / 'deploy.py').write_text('uncommitted wrong script\n')
-        (assets / 'nginx.conf').write_text('uncommitted wrong nginx\n')
+        for name in self.contents:
+            (self.repo / name).write_text('uncommitted wrong asset\n')
 
         commands = self.directory / 'bin'
         commands.mkdir()
@@ -175,6 +307,7 @@ class DeploymentHandoffTest(unittest.TestCase):
         self.env = dict(os.environ, PATH=str(commands) + os.pathsep + os.defpath,
                         TMPDIR=str(self.tmp), REMOTE_HOME=str(self.remote),
                         EVENT_LOG=str(self.log), FIXTURE_REPO=str(self.repo),
+                        RUNTIME_CONTENTS=json.dumps(self.contents),
                         REAL_GIT=real_git, REAL_BASH=shutil.which('bash'),
                         APP_IMAGE=IMAGE, SSH_HOST='fixture.invalid', SSH_USER='fixture',
                         SSH_PASSWORD='fixture-ssh-password', SSH_PORT='2222',
@@ -214,9 +347,11 @@ class DeploymentHandoffTest(unittest.TestCase):
                          [event['event'] for event in events])
         self.assertEqual(1, len({event['config'] for event in events if 'config' in event}))
         release = self.remote / 'bunch-deploy/releases' / self.env['GITHUB_SHA']
-        self.assertEqual('committed deployment script\n',
-                         (release / 'deploy/blue-green/deploy.py').read_text())
-        self.assertFalse(list(release.rglob('.env')))
+        self.assertEqual(set(RUNTIME_FILES),
+                         {str(path.relative_to(release)) for path in release.rglob('*')
+                          if path.is_file()})
+        for name, content in self.contents.items():
+            self.assertEqual(content, (release / name).read_text())
 
     def test_failed_upload_never_opens_auth_session_or_deploys(self):
         result, events = self.run_handoff('upload')

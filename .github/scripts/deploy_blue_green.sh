@@ -13,7 +13,10 @@ set -euo pipefail
 archive=$(mktemp)
 trap 'rm -f -- "$archive"' EXIT
 # Tracked deployment assets only: no environment file, local state or credentials.
-git archive --format=tar.gz "$GITHUB_SHA" deploy/blue-green > "$archive"
+git archive --format=tar.gz "$GITHUB_SHA" \
+  deploy/blue-green/deploy.py deploy/blue-green/compose.yaml \
+  deploy/blue-green/monitoring.compose.yaml deploy/blue-green/nginx/nginx.conf \
+  deploy/monitoring/config.alloy deploy/monitoring/prometheus.yaml > "$archive"
 remote_archive=".bunch-blue-green-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.tar.gz"
 sshpass -d 3 scp -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 \
   -P "$SSH_PORT" "$archive" "$SSH_USER@$SSH_HOST:$remote_archive" 3<<< "$SSH_PASSWORD"
