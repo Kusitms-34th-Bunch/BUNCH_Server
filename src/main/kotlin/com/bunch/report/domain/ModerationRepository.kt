@@ -14,39 +14,46 @@ class ModerationRepository(
     private val jdbc: NamedParameterJdbcTemplate
 ) {
     /**
-     * Gives the reports of a comment that are not handled yet the state, and returns the reason of the latest of them,
-     * or null when there was none. Reports handled before stay as they are.
+     * Gives the reports of a bundle or comment that are not handled yet the state, and returns the reason of the latest
+     * of them, or null when there was none. Reports handled before stay as they are. [kind] is BUNDLE or COMMENT.
      */
-    fun closeCommentReports(
-        commentId: Long,
+    fun closeContentReports(
+        kind: String,
+        targetId: Long,
         status: ReportStatus,
         reviewedAt: Instant
     ): BunchReportReason? = jdbc.query(
         """WITH closed AS (
                 UPDATE social_content_reports SET status = :status, reviewed_at = :reviewedAt
-                WHERE target_kind = 'COMMENT' AND target_id = :targetId AND status IN ('RECEIVED', 'REVIEWING')
+                WHERE target_kind = :kind AND target_id = :targetId AND status IN ('RECEIVED', 'REVIEWING')
                 RETURNING id, reason, created_at
             )
             SELECT reason FROM closed ORDER BY created_at DESC, id DESC LIMIT 1""",
-        MapSqlParameterSource("targetId", commentId)
+        MapSqlParameterSource("targetId", targetId)
+            .addValue("kind", kind)
             .addValue("status", status.name)
             .addValue("reviewedAt", Timestamp.from(reviewedAt))
     ) { row, _ -> BunchReportReason.valueOf(row.getString("reason")) }.singleOrNull()
 
     /**
-     * The reason most of the reports of a comment gave, and of those as often given the one given last (admin
-     * specification 9.3.14 logic 5). All the reports of the comment count, also those handled before.
+     * The reason most of the reports of a bundle or comment gave, and of those as often given the one given last (admin
+     * specification 9.3.14 logic 5). All its reports count, also those handled before.
      */
-    fun findMostReportedReason(commentId: Long): BunchReportReason? = jdbc.query(
+    fun findMostReportedReason(
+        kind: String,
+        targetId: Long
+    ): BunchReportReason? = jdbc.query(
         """SELECT reason FROM social_content_reports
-            WHERE target_kind = 'COMMENT' AND target_id = :targetId
+            WHERE target_kind = :kind AND target_id = :targetId
             GROUP BY reason ORDER BY count(*) DESC, max(created_at) DESC, max(id) DESC LIMIT 1""",
-        MapSqlParameterSource("targetId", commentId)
+        MapSqlParameterSource("targetId", targetId)
+            .addValue("kind", kind)
     ) { row, _ -> BunchReportReason.valueOf(row.getString("reason")) }.singleOrNull()
 
     fun record(
         action: ModerationActionType,
-        commentId: Long,
+        kind: String,
+        targetId: Long,
         targetMemberId: Long?,
         reason: BunchReportReason?,
         memo: String?,
@@ -56,9 +63,10 @@ class ModerationRepository(
         jdbc.update(
             """INSERT INTO moderation_actions
                     (action, target_kind, target_id, target_member_id, reason, memo, admin_id, created_at)
-                VALUES (:action, 'COMMENT', :targetId, :memberId, :reason, :memo, :adminId, :createdAt)""",
+                VALUES (:action, :kind, :targetId, :memberId, :reason, :memo, :adminId, :createdAt)""",
             MapSqlParameterSource("action", action.name)
-                .addValue("targetId", commentId)
+                .addValue("kind", kind)
+                .addValue("targetId", targetId)
                 .addValue("memberId", targetMemberId)
                 .addValue("reason", reason?.name)
                 .addValue("memo", memo)

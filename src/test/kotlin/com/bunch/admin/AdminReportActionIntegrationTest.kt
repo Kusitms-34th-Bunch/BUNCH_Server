@@ -5,6 +5,8 @@ import com.bunch.admin.domain.AdminAccountRepository
 import com.bunch.bunch.BunchIntegrationSupport
 import com.bunch.bunch.domain.BunchReportReason
 import com.bunch.bunch.domain.Visibility
+import com.bunch.bunch.dto.BunchReportRequest
+import com.bunch.bunch.service.BunchSocialService
 import com.bunch.bundle.domain.Bundle
 import com.bunch.bundle.domain.BundleRepository
 import com.bunch.bundle.domain.BundleStatus
@@ -68,6 +70,9 @@ class AdminReportActionIntegrationTest : BunchIntegrationSupport() {
 
     @Autowired
     private lateinit var sweeper: RemovedTargetReportSweeper
+
+    @Autowired
+    private lateinit var profileReports: BunchSocialService
 
     @Autowired
     private lateinit var notifications: NotificationService
@@ -286,19 +291,30 @@ class AdminReportActionIntegrationTest : BunchIntegrationSupport() {
     fun `wrong actions, long memos, other targets and other callers are refused`() {
         val scene = scene()
         report(scene, scene.reply)
-        contentReports.bundle(scene.reporter, scene.bundle, reason())
+        val target = jdbc.queryForObject(
+            "SELECT bunch_id FROM bundles WHERE id = ?",
+            Long::class.java,
+            scene.bundle
+        )!!
+        val reporterBunch = jdbc.queryForObject(
+            "SELECT bunch_id FROM bunch_memberships WHERE member_id = ?",
+            Long::class.java,
+            scene.reporter
+        )!!
+        profileReports.report(scene.reporter, reporterBunch, BunchReportRequest(target, BunchReportReason.SPAM))
         val reply = number("REPLY")
 
         act(reply, "UNHIDE").expectError(ErrorCode.INVALID_INPUT)
         act(reply, "HIDE", "가".repeat(201)).expectError(ErrorCode.INVALID_INPUT)
-        act(number("BUNDLE"), "HIDE").expectError(ErrorCode.INVALID_INPUT)
+        // A reported bunch is not handled this way.
+        act(number("BUNCH"), "HIDE").expectError(ErrorCode.INVALID_INPUT)
         act(999_999_999, "HIDE").expectError(ErrorCode.RESOURCE_NOT_FOUND)
         mvc.perform(
             post("/api/v1/admin/reports/$reply/actions")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""{"action":"HIDE"}""")
         ).andExpect(status().isUnauthorized)
-        assertThat(statuses()).containsExactly("RECEIVED", "RECEIVED")
+        assertThat(statuses()).containsExactly("RECEIVED")
         act(reply, "HIDE", "가".repeat(200)).andExpect(status().isOk)
     }
 
