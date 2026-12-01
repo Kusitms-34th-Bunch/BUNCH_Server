@@ -139,6 +139,35 @@ class AdminAuthIntegrationTest @Autowired constructor(
     }
 
     @Test
+    fun `changing the username does not get past the limit of an address`() {
+        val name = account()
+        repeat(30) { login("nobody-$it", "wrong-password").expectError(ErrorCode.ADMIN_LOGIN_FAILED) }
+
+        login("nobody-again", "wrong-password").expectError(ErrorCode.RATE_LIMITED)
+        login(name).expectError(ErrorCode.RATE_LIMITED)
+        login(name, address = "203.0.113.9").andExpect(status().isOk)
+    }
+
+    @Test
+    fun `logins that succeed do not use up the tries of an address`() {
+        val name = account()
+
+        repeat(31) { login(name).andExpect(status().isOk) }
+    }
+
+    @Test
+    fun `a removed account loses its sessions at once`() {
+        val name = account()
+        val token = login(name).token()
+        me(token).andExpect(status().isOk)
+
+        accounts.delete(accounts.findByUsername(name)!!)
+
+        me(token).expectError(ErrorCode.UNAUTHORIZED)
+        assertThat(redis.hasKey(sessionKey(token))).isFalse()
+    }
+
+    @Test
     fun `a login that succeeds forgets the tries before it`() {
         val name = account()
         repeat(4) { login(name, "wrong-password") }
