@@ -9,10 +9,8 @@
 
 1. #252의 Docker HEALTHCHECK가 포함된 이미지로 기존 `app`이 healthy인지 확인한다.
    Python 3, Docker Compose v2가 필요하다. 앱 이미지에는 curl이 있어야 한다.
-   `deploy` 명령의 pull에는 GHCR 읽기 인증이 필요하다. 현재 CI는 임시 DOCKER_CONFIG로 인증하고
-   pull 후 삭제하므로 서버에 로그인 정보가 남지 않는다. 자동 전환을 연결할 때는 기존 CI의
-   임시 인증이 살아 있는 SSH 세션 안에서 아래 deploy 명령을 실행한다. 수동 실행도 읽기 인증 세션에서 한다.
-   새 서버 `.env` 키나 영구 Docker 로그인 설정은 추가하지 않는다.
+   CI는 기존 SSH Secrets와 임시 GHCR 인증을 그대로 사용한다. 운영 서버의 `.env` 키나
+   영구 Docker 로그인 설정을 추가하지 않는다. 수동 deploy를 실행할 때만 해당 세션에 GHCR 읽기 인증이 필요하다.
    두 JVM의 최대 heap·DB pool과 기존 DB·Redis·모니터링을 함께 실행할 메모리 여유를 확인한다.
    Flyway 변경은 실행 중인 이전 앱과 호환되어야 한다. 메모리가 부족하면 도입을 보류한다.
 2. 검증한 이 디렉터리를 서버의 별도 고정 경로에 복사한다. 아래는 `~/bunch-deploy/blue-green`의 예다.
@@ -52,10 +50,27 @@
    모니터링 없는 개발 환경에서는 위 명령을 실행하지 않는다. 운영 Alloy의 기존 project=bunch 필터를 유지한다.
    활성 슬롯 메트릭과 두 슬롯의 앱 로그가 수집되는지 실제 대시보드로 확인한다.
 
-## 이후 배포
+## 이후 자동 배포
 
-CI는 계속 공용 `latest`를 게시·자동 pull한다. 전환은 준비된 환경에서 아래 명령으로 실행한다.
+앱 변경이 포함된 **main push**가 성공하면 아래 순서가 자동 실행된다.
+
+1. 검증한 공용 `latest` 이미지를 GHCR에 게시한다.
+2. 같은 Git 커밋의 `deploy/blue-green` 추적 파일만 archive로 서버에 전송한다.
+3. 기존 SSH Secrets로 접속해 `~/bunch-deploy/releases/<commit>/deploy/blue-green`에 풀고,
+   임시 GHCR 인증 세션에서 latest pull → `deploy.py deploy --directory ~/prod`를 실행한다.
+4. 후보 health·Nginx 전환·drain이 완료돼야 CI가 성공한다. 전송·로그인·pull·전환 실패는 CI에 그대로 전파된다.
+   종료 시 임시 GHCR 로그인 디렉터리와 업로드 archive를 삭제한다.
+
+기존 `~/prod/compose.yaml`, `.env`, `.blue-green/active.conf`가 없으면 실패한다.
+자동 init, 단일 앱 재생성 우회, Cloudflare 대상 변경은 하지 않는다. **첫 main 릴리스 전에 위 최초 도입 절차를 완료한다.**
+`dev` push는 기존처럼 빌드·검증만 하며, 개발 환경에 자동 배포하지 않는다.
 개발/운영 태그를 나누거나 서버 환경 파일을 바꿀 필요가 없다.
+
+커밋별 배포 파일은 복구·실행 중 bind mount를 위해 남긴다. 실행 중인 Nginx/모니터링이 참조하는
+기존 배포 디렉터리나 release를 지우지 않는다. CI는 Nginx·모니터링 컨테이너를 재생성하지 않는다.
+해당 정적 설정 변경은 별도 운영 적용·검증이 필요하며 자동 앱 배포로 반영됐다고 간주하지 않는다.
+
+수동 실행이 필요한 경우에는 GHCR 읽기 인증이 유효한 세션에서 다음 명령을 사용한다.
 
 ```bash
 cd ~/prod # 개발은 기존 개발 환경 디렉터리
@@ -109,3 +124,24 @@ python3 deploy/blue-green/smoke_test.py
 ```
 
 실제 Nginx와 격리된 HTTP stub을 사용한다. 운영 데이터·Tunnel·Cloudflare API를 사용하지 않는다.
+
+## 새 인스턴스와 수평 확장
+
+현재는 단일 서버의 두 앱 슬롯을 교체하는 구성이다. Git clone만으로 여러 서버가 같은 서비스로 동작하지 않는다.
+다음 단계의 목표는 `clone + 비밀값 주입 + bootstrap 명령 한 번`이다.
+
+| 항목 | 현재 | 다음 단계 |
+| --- | --- | --- |
+| 서버 준비 | 기존 Docker/Compose/Python과 서버 파일 전제 | 설치·비밀값 주입·네트워크 등록 자동화 |
+| DB·Redis | 같은 호스트의 데이터 서비스·로컬 볼륨 | 앱 인스턴스들은 공용 DB·Redis에 연결, 데이터 서비스를 복제 기동하지 않음 |
+| 실시간 협업 | STOMP·presence·구독 상태가 프로세스 메모리 | 인스턴스 간 이벤트 전달과 presence 공유 설계·검증 |
+| 진입점·배포 | 한 호스트 Nginx와 로컬 배포 잠금 | 여러 호스트로 트래픽 분산·장애 제외·순차 배포 |
+| 이미지·세션·작업 | R2·Redis와 DB lease 기반 claim | 다중 인스턴스의 부하·재시도·외부 부작용 검증 |
+
+우선 이 저장소의 `deploy/`를 기준으로 서버 준비와 앱/데이터 실행 경계를 정리하는 편을 권장한다.
+여러 서비스가 인프라를 공유하거나 인프라 권한·릴리스 주기가 분리되면 별도 ops 저장소로 옮긴다.
+저장소 분리 자체가 상태 공유나 트래픽 분산을 해결하지는 않는다.
+GitOps는 Git에 선언한 상태를 에이전트가 자동 pull하고 지속적으로 맞추는 운영 방식이다.
+현재 CI가 SSH로 push해 배포하는 흐름은 그 의미의 GitOps controller 구성은 아니다.
+참고: [OpenGitOps 원칙](https://opengitops.dev/),
+[Spring 인메모리 simple broker](https://docs.spring.io/spring-framework/reference/web/websocket/stomp/handle-simple-broker.html).

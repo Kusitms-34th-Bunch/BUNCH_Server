@@ -9,7 +9,12 @@
 서버의 기존 `.env`, 프로젝트 이름, DB·Redis·볼륨·사전 마운트·도메인은 유지한다.
 두 슬롯의 앱 이미지는 같은 `ghcr.io/kusitms-34th-bunch/bunch_server:latest`다.
 태그를 pull해도 실행 중인 이전 컨테이너의 이미지 ID는 바뀌지 않는다.
-실제 서버와 Cloudflare 설정 적용은 별도 운영 작업이다.
+실제 서버와 Cloudflare 최초 설정 적용은 별도 운영 작업이다.
+앱 변경이 포함된 main push는 기존 SSH 인증으로 공용 latest를 pull한 뒤 운영 `~/prod`를 자동 전환한다.
+dev push는 기존처럼 검증만 실행한다. 자동 초기화·Tunnel 변경·데이터 서비스 재생성은 하지 않는다.
+CI는 해당 커밋의 `deploy/blue-green`만 archive로 전송하고 서버의 커밋별 releases 디렉터리에서 실행한다.
+서버에 기존 `~/prod/compose.yaml`, `.env`, `.blue-green/active.conf`가 없으면 실패하며 단일 앱 재생성으로 우회하지 않는다.
+CI의 임시 GHCR 인증은 pull과 deploy가 끝날 때까지 유지하고 종료 시 삭제한다.
 
 ## 정상·실패 동작
 
@@ -41,6 +46,8 @@
 2. init/deploy/rollback 스크립트에 health gate, 원자 설정 교체, 직렬화, 복구를 구현한다.
 3. 실제 로컬 Nginx와 HTTP stub으로 연속 요청, 후보 실패, 왕복 전환과 rollback을 검증한다.
 4. CI에서 배포 테스트와 설정 검증을 실행하고 최초 도입·복구 절차를 문서화한다.
+5. main CI의 게시 성공 → 같은 커밋 자산 전송 → 임시 인증 → pull → 운영 전환을 연결하고
+   실패 시 다음 단계가 실행되지 않음을 격리된 SSH/Docker stub으로 검증한다.
 
 [Nginx reload](https://nginx.org/en/docs/control.html)와
 [worker 종료 상한](https://nginx.org/en/docs/ngx_core_module.html#worker_shutdown_timeout)을 사용한다.
