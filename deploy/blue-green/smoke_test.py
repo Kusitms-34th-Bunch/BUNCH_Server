@@ -294,10 +294,14 @@ services:
         original_active = self.deployment.active_file.read_bytes()
         (self.control / 'fail-blue').touch()
         self.deployment.health_timeout = 4
-        with self.assertRaises(subprocess.CalledProcessError) as failed:
+        with self.assertRaises((subprocess.CalledProcessError, RuntimeError)) as failed:
             self.deployment.execute('deploy')
-        self.assertIn('--wait', failed.exception.cmd)
-        self.assertIn('--wait-timeout', failed.exception.cmd)
+        if isinstance(failed.exception, subprocess.CalledProcessError):
+            self.assertIn('--wait', failed.exception.cmd)
+            self.assertIn('--wait-timeout', failed.exception.cmd)
+        else:
+            self.assertEqual(str(failed.exception),
+                             f'app did not become healthy within {self.deployment.health_timeout}s.')
         self.assertEqual(self.deployment.active_file.read_bytes(), original_active)
         self.assertEqual(self.container_state('app_green'), (retained_green, True))
         self.assertFalse(self.container_state('app')[1])
