@@ -20,6 +20,7 @@ import org.springframework.web.filter.OncePerRequestFilter
  */
 class AdminAuthenticationFilter(
     private val sessions: AdminSessionRedisRepository,
+    private val accounts: AdminAccountCheck,
     private val objectMapper: ObjectMapper
 ) : OncePerRequestFilter() {
     override fun doFilterInternal(
@@ -40,16 +41,32 @@ class AdminAuthenticationFilter(
                 return
             }
             if (adminId != null) {
-                val principal = AdminPrincipal(adminId, tokenHash)
-                SecurityContextHolder.getContext().authentication = UsernamePasswordAuthenticationToken(
-                    principal,
-                    null,
-                    listOf(SimpleGrantedAuthority(ADMIN_AUTHORITY))
-                )
-                if (MDC.get("traceId") != null) MDC.put("userId", principal.toString())
+                // A session does not outlive its account: removing the account takes the access away at once.
+                if (accounts.exists(adminId)) authenticate(adminId, tokenHash) else forget(tokenHash)
             }
         }
         filterChain.doFilter(request, response)
+    }
+
+    private fun authenticate(
+        adminId: Long,
+        tokenHash: String
+    ) {
+        val principal = AdminPrincipal(adminId, tokenHash)
+        SecurityContextHolder.getContext().authentication = UsernamePasswordAuthenticationToken(
+            principal,
+            null,
+            listOf(SimpleGrantedAuthority(ADMIN_AUTHORITY))
+        )
+        if (MDC.get("traceId") != null) MDC.put("userId", principal.toString())
+    }
+
+    private fun forget(tokenHash: String) {
+        try {
+            sessions.delete(tokenHash)
+        } catch (_: DataAccessException) {
+            // Left to expire: the request is refused either way.
+        }
     }
 
     private fun unavailable(response: HttpServletResponse) {

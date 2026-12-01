@@ -1,6 +1,7 @@
 package com.bunch.global.config
 
 import com.bunch.global.redis.AdminSessionRedisRepository
+import com.bunch.global.security.AdminAccountCheck
 import com.bunch.global.security.AdminAuthenticationFilter
 import com.bunch.global.security.CustomAccessDeniedHandler
 import com.bunch.global.security.CustomAuthenticationEntryPoint
@@ -22,6 +23,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @Configuration
 class AdminSecurityConfig(
     private val sessions: AdminSessionRedisRepository,
+    private val accounts: AdminAccountCheck,
     private val loggingFilter: MDCLoggingFilter,
     private val entryPoint: CustomAuthenticationEntryPoint,
     private val deniedHandler: CustomAccessDeniedHandler,
@@ -30,7 +32,7 @@ class AdminSecurityConfig(
     @Bean
     @Order(1)
     fun adminSecurityFilterChain(http: HttpSecurity): SecurityFilterChain {
-        val adminFilter = AdminAuthenticationFilter(sessions, objectMapper)
+        val adminFilter = AdminAuthenticationFilter(sessions, accounts, objectMapper)
 
         http.securityMatcher("/api/v1/admin/**")
             .csrf { it.disable() }
