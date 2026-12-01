@@ -10,6 +10,7 @@ import com.bunch.bundle.domain.BundleRepository
 import com.bunch.bundle.domain.BundleStatus
 import com.bunch.global.exception.ErrorCode
 import com.bunch.global.redis.AdminSessionRedisRepository
+import com.bunch.member.service.MemberWithdrawalService
 import com.bunch.global.security.AdminTokens
 import com.bunch.notification.service.NotificationService
 import com.bunch.report.service.RemovedTargetReportSweeper
@@ -58,6 +59,9 @@ class AdminReportActionIntegrationTest : BunchIntegrationSupport() {
 
     @Autowired
     private lateinit var comments: SocialCommentService
+
+    @Autowired
+    private lateinit var withdrawal: MemberWithdrawalService
 
     @Autowired
     private lateinit var bundles: BundleRepository
@@ -127,6 +131,38 @@ class AdminReportActionIntegrationTest : BunchIntegrationSupport() {
         assertThat(detail(number)["receivedCount"].asInt()).isEqualTo(1)
         act(number, "DISMISS").andExpect(status().isOk)
         assertThat(detail(number)["comment"]["comments"][1]["hidden"].asBoolean()).isTrue()
+    }
+
+    @Test
+    fun `a notification of a hidden comment keeps the notice after its writer deletes it`() {
+        val scene = scene()
+        // A comment of another bunch, which the members who made the bundle are told of.
+        jdbc.update(
+            "INSERT INTO bundle_participants (bundle_id, member_id, joined_at) VALUES (?, ?, now())",
+            scene.bundle,
+            scene.owner
+        )
+        val deleted = write(scene.reporter, scene.bundle, "알림에 담긴 댓글")
+        val writer = member()
+        publicBunch(writer)
+        val withdrawn = write(writer, scene.bundle, "탈퇴한 사람의 댓글")
+        val third = member()
+        publicBunch(third)
+        listOf(deleted, withdrawn).forEach {
+            contentReports.comment(third, scene.bundle, it, reason())
+            act(number(), "HIDE").andExpect(status().isOk)
+        }
+        val ownerBunch = jdbc.queryForObject(
+            "SELECT bunch_id FROM bundles WHERE id = ?",
+            Long::class.java,
+            scene.bundle
+        )!!
+
+        comments.delete(scene.reporter, scene.bundle, deleted)
+        withdrawal.withdraw(writer)
+
+        assertThat(notifications.list(scene.owner, ownerBunch, 0, 20).items.map { it.body })
+            .noneMatch { "알림에 담긴 댓글" in it || "탈퇴한 사람의 댓글" in it }
     }
 
     @Test

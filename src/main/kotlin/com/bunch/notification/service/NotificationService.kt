@@ -153,12 +153,13 @@ class NotificationService(
     private fun cutoff(): Instant = clock.instant().minus(RETENTION)
 
     // The text of a comment an administrator hid is not shown, also in a notification made before (9.3.9). It is
-    // covered when it is read, so it comes back when the comment is shown again.
+    // covered when it is read, so it comes back when the comment is shown again. Deleting a hidden comment, by its
+    // writer or by a withdrawal, does not uncover it.
     private fun items(rows: List<Notification>): List<NotificationItem> {
         val commentIds = rows.filter { it.type == NotificationType.SOCIAL_COMMENT_CREATED }
             .mapNotNull { it.target.commentId }
         val hidden = if (commentIds.isEmpty()) emptyMap() else socialComments.findAllById(commentIds)
-            .filter { it.deletedAt == null && it.hiddenAt != null }
+            .filter { it.hiddenAt != null }
             .associate { it.id to SocialComment.hiddenNotice(it.parentId) }
 
         return rows.map { n ->
