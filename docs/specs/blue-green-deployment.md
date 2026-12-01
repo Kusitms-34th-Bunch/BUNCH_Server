@@ -13,12 +13,16 @@
 앱 변경이 포함된 main push는 기존 SSH 인증으로 공용 latest를 pull한 뒤 운영 `~/prod`를 자동 전환한다.
 dev push는 기존처럼 검증만 실행한다. 자동 초기화·Tunnel 변경·데이터 서비스 재생성은 하지 않는다.
 CI는 해당 커밋의 `deploy/blue-green`만 archive로 전송하고 서버의 커밋별 releases 디렉터리에서 실행한다.
-서버에 기존 `~/prod/compose.yaml`, `.env`, `.blue-green/active.conf`가 없으면 실패하며 단일 앱 재생성으로 우회하지 않는다.
+서버에 기존 `~/prod/compose.yaml`, `.env`, `.blue-green/active.conf`, `.blue-green/tunnel-ready`가 없으면 실패하며 단일 앱 재생성으로 우회하지 않는다.
 CI의 임시 GHCR 인증은 pull과 deploy가 끝날 때까지 유지하고 종료 시 삭제한다.
 
 ## 정상·실패 동작
 
-- 최초 init은 healthy 상태의 기존 app 앞에 Nginx만 기동한다. 앱과 데이터 서비스를 재생성하지 않는다.
+- 공개 응답의 `X-Bunch-Proxy: blue-green`과 모든 API 별칭 경로 확인 후 운영자가 tunnel-ready를 만든다.
+  init은 이 파일을 자동 생성하지 않으며, 공개 경로 미전환 상태에서 CI가 이전 앱을 정지하지 않게 한다.
+- 최초 init은 정상 응답하는 기존 app 앞에 Nginx만 기동한다. 앱과 데이터 서비스를 재생성하지 않는다.
+  원래 app에 Docker HEALTHCHECK가 없으면 init·활성 검사·rollback에서만 관리 HTTP health와 API 응답을 직접 확인한다.
+  app_green 또는 새 deploy 후보의 Docker HEALTHCHECK 누락은 여전히 실패다.
 - deploy는 환경별 파일 잠금으로 직렬화한다. 활성 슬롯·프록시 응답을 확인한 뒤 비활성 슬롯만 pull/재생성한다.
 - 후보의 Docker healthcheck와 앱 HTTP 응답을 확인한 뒤 활성 설정을 원자 교체하고 nginx -t / reload한다.
 - 프록시 내부 health 응답의 슬롯 식별값을 확인한다. 실패하면 이전 설정으로 reload하고 후보를 보존한다.

@@ -7,7 +7,8 @@
 
 ## 최초 도입 (환경마다 한 번)
 
-1. #252의 Docker HEALTHCHECK가 포함된 이미지로 기존 `app`이 healthy인지 확인한다.
+1. 기존 `app`의 관리 health와 API 응답이 정상인지 확인한다. Docker HEALTHCHECK가 아직 없는
+   원래 blue 앱은 최초 init·활성 검사·rollback에서만 직접 HTTP health로 확인한다. 새 배포 후보는 Docker healthy가 필수다.
    Python 3, Docker Compose v2가 필요하다. 앱 이미지에는 curl이 있어야 한다.
    CI는 기존 SSH Secrets와 임시 GHCR 인증을 그대로 사용한다. 운영 서버의 `.env` 키나
    영구 Docker 로그인 설정을 추가하지 않는다. 수동 deploy를 실행할 때만 해당 세션에 GHCR 읽기 인증이 필요하다.
@@ -33,8 +34,18 @@
    실패 원인 수정 후 `docker compose ... up -d --no-deps nginx`와 내부 health를 확인해 이어간다.
 4. Cloudflare Tunnel의 해당 API hostname Service만 `http://app:8080`에서
    **`http://nginx:8080`**으로 바꾸고 실제 API·업로드·WebSocket 재연결을 확인한다.
+   같은 `app`을 가리키는 기존 별칭 API hostname도 함께 전환한다. 이전 앱이 정지된 뒤 별칭만 구 경로에 남으면 실패한다.
    DNS·hostname·Grafana 대상·Tunnel token은 바꾸지 않는다. `8081`은 공개하지 않는다.
    이 설정 변경을 스크립트나 CI가 실행하지 않는다. 최초 도입 시 기존 Tunnel 연결은 별도 확인해야 한다.
+   공개 API 응답의 `X-Bunch-Proxy: blue-green` 헤더로 Nginx 경유를 확인한다(401도 정상 기동 응답이다).
+   운영 API와 기존 별칭을 모두 확인한 뒤에만 운영 서버에서 아래 파일을 만든다.
+
+   ```bash
+   touch ~/prod/.blue-green/tunnel-ready
+   ```
+
+   이 파일이 없으면 CI는 자동 전환하지 않는다. init만 완료한 상태에서 Tunnel이 여전히 app을 가리킬 때
+   이전 앱을 정지해 공개 API가 끊기는 일을 방지한다. 경로를 app으로 되돌리면 이 파일도 제거한다.
 5. 운영 모니터링이 있는 환경만 다음 명령으로 Prometheus·Alloy 마운트를 교체한다.
    기존 모니터링 이미지·데이터 볼륨과 설정은 상속하고, 활성 슬롯의 메트릭과 양쪽 앱 로그를 수집한다.
 
@@ -61,7 +72,7 @@
 4. 후보 health·Nginx 전환·drain이 완료돼야 CI가 성공한다. 전송·로그인·pull·전환 실패는 CI에 그대로 전파된다.
    종료 시 임시 GHCR 로그인 디렉터리와 업로드 archive를 삭제한다.
 
-기존 `~/prod/compose.yaml`, `.env`, `.blue-green/active.conf`가 없으면 실패한다.
+기존 `~/prod/compose.yaml`, `.env`, `.blue-green/active.conf`와 공개 경로 확인 파일 `.blue-green/tunnel-ready`가 없으면 실패한다.
 자동 init, 단일 앱 재생성 우회, Cloudflare 대상 변경은 하지 않는다. **첫 main 릴리스 전에 위 최초 도입 절차를 완료한다.**
 `dev` push는 기존처럼 빌드·검증만 하며, 개발 환경에 자동 배포하지 않는다.
 개발/운영 태그를 나누거나 서버 환경 파일을 바꿀 필요가 없다.

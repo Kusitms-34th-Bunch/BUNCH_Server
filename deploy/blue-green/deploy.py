@@ -2,6 +2,7 @@
 """Opt-in blue/green deployment over an existing server Compose project."""
 import argparse
 import fcntl
+import json
 import os
 from pathlib import Path
 import re
@@ -56,7 +57,7 @@ class Deployment:
             raise RuntimeError(f'Expected exactly one existing {slot} container.')
         return value
 
-    def healthy(self, slot):
+    def healthy(self, slot, allow_legacy=False):
         container = self.container(slot)
         deadline = time.monotonic() + self.health_timeout
         while True:
@@ -65,6 +66,19 @@ class Deployment:
                               container, capture=True)
             if status == 'running healthy':
                 break
+            if status == 'running missing' and allow_legacy and slot == 'app':
+                # Adopt the already-running original blue without recreating it.
+                try:
+                    self.dc('exec', '-T', slot, 'curl', '--fail', '--silent', '--show-error',
+                            '--max-time', '5', '--output', '/dev/null',
+                            'http://127.0.0.1:8081/actuator/health', capture=True)
+                    break
+                except subprocess.CalledProcessError:
+                    if time.monotonic() >= deadline:
+                        raise RuntimeError(f'{slot} legacy HTTP health did not become ready within '
+                                           f'{self.health_timeout}s.') from None
+                    time.sleep(2)
+                    continue
             if status.endswith('missing') or status.split()[0] in ('exited', 'dead'):
                 raise RuntimeError(f'{slot}: {status}; Docker HEALTHCHECK is required.')
             if time.monotonic() >= deadline:
@@ -136,12 +150,13 @@ class Deployment:
                 self.compose += ['-f', str(ASSETS / 'monitoring.compose.yaml')]
             # Validate silently: rendered Compose includes secrets and must not be printed.
             self.dc('config', '--quiet')
-            if self.dc('config', '--images', 'app_green', capture=True) != IMAGE:
+            model = json.loads(self.dc('config', '--format', 'json', capture=True))
+            if model['services']['app_green']['image'] != IMAGE:
                 raise RuntimeError('The server app image must use ${APP_IMAGE}; expected the shared latest image.')
             if action == 'init':
                 if self.active_file.exists():
                     raise RuntimeError('Already initialized; use deploy or rollback.')
-                self.healthy('app')
+                self.healthy('app', allow_legacy=True)
                 self.write_active('app')
                 try:
                     self.dc('up', '-d', '--no-deps', 'nginx')
@@ -153,7 +168,7 @@ class Deployment:
                 return
             old = self.active()
             if action == 'deploy':
-                self.healthy(old)
+                self.healthy(old, allow_legacy=True)
                 self.proxy(old, old)
             candidate = next(slot for slot in SLOTS if slot != old)
             if action == 'deploy':
@@ -172,7 +187,10 @@ class Deployment:
                     # Never recreate the previous container from a now-moved latest tag.
                     self.container(candidate)
                     self.dc('start', candidate)
-                self.healthy(candidate)
+                if action == 'rollback':
+                    self.healthy(candidate, allow_legacy=True)
+                else:
+                    self.healthy(candidate)
             except BaseException:
                 # This slot receives no new requests; stop failed startup/worker side effects.
                 self.dc('stop', candidate)

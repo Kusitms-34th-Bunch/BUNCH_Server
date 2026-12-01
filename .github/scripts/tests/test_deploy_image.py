@@ -137,6 +137,7 @@ class DeploymentHandoffTest(unittest.TestCase):
         (self.prod / 'compose.yaml').write_text('existing server compose\n')
         (self.prod / '.env').write_text('EXISTING_SERVER_SETTING=preserve-me\n')
         (self.prod / '.blue-green/active.conf').write_text('existing active app\n')
+        (self.prod / '.blue-green/tunnel-ready').write_text('routing verified\n')
         self.original_server_files = self.server_files()
         self.tmp = self.directory / 'tmp'
         self.tmp.mkdir()
@@ -247,6 +248,15 @@ class DeploymentHandoffTest(unittest.TestCase):
         self.assertEqual(34, result.returncode, result.stderr)
         self.assertEqual(['upload', 'ssh', 'login', 'pull', 'deploy'],
                          [event['event'] for event in events])
+
+    def test_missing_tunnel_confirmation_fails_before_any_app_operation(self):
+        (self.prod / '.blue-green/tunnel-ready').unlink()
+        self.original_server_files = self.server_files()
+        result, events = self.run_handoff()
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('API Tunnel routing is not confirmed', result.stderr)
+        self.assertEqual(['upload', 'ssh'], [event['event'] for event in events])
+        self.assertFalse((self.remote / 'bunch-deploy').exists())
 
 
 if __name__ == '__main__':

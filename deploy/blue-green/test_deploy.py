@@ -1,6 +1,7 @@
 """Behavior tests; no Docker daemon or server environment is accessed."""
 import fcntl
 import importlib.util
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -21,11 +22,15 @@ class DeploymentTest(unittest.TestCase):
         self.deployment.state.mkdir()
         self.deployment.write_active('app')
         self.events = []
+        self.model = {'services': {'app': {'image': deploy.IMAGE},
+                                   'app_green': {'image': deploy.IMAGE},
+                                   'postgres': {'image': 'postgres:16'},
+                                   'redis': {'image': 'redis:7'}}}
 
         def dc(*args, capture=False):
             self.events.append(args)
-            if args == ('config', '--images', 'app_green'):
-                return deploy.IMAGE
+            if args == ('config', '--format', 'json'):
+                return json.dumps(self.model)
             if args[:3] == ('ps', '-a', '-q'):
                 return args[-1] + '-existing'
             return ''
@@ -102,15 +107,25 @@ class DeploymentTest(unittest.TestCase):
                                   call('app', 'app_green')])
                 self.assertFalse(any(event[0] == 'stop' for event in self.events))
 
-    def test_wrong_image_contract_refuses_all_actions_before_starting_containers(self):
-        self.deployment.dc.side_effect = lambda *args, **kwargs: 'wrong:latest' if '--images' in args else ''
+    def test_valid_candidate_image_in_json_model_accepts_database_and_redis_images(self):
+        self.assertEqual(self.model['services']['postgres']['image'], 'postgres:16')
+        self.assertEqual(self.model['services']['redis']['image'], 'redis:7')
+        self.deployment.execute('deploy')
+        self.assertEqual(self.deployment.active(), 'app_green')
+        self.deployment.dc.assert_any_call('config', '--format', 'json', capture=True)
+        self.assertIn(('pull', 'app_green'), self.events)
+        self.assertFalse(any('--images' in event for event in self.events))
+
+    def test_wrong_candidate_image_is_rejected_even_with_latest_on_other_services(self):
+        self.model['services']['app_green']['image'] = 'wrong:latest'
+        self.assertEqual(self.model['services']['app']['image'], deploy.IMAGE)
         for action in ('init', 'deploy', 'rollback'):
             with self.subTest(action=action):
                 self.deployment.dc.reset_mock()
                 with self.assertRaisesRegex(RuntimeError, 'APP_IMAGE'):
                     self.deployment.execute(action)
                 self.assertEqual(self.deployment.dc.call_args_list,
-                                 [call('config', '--quiet'), call('config', '--images', 'app_green', capture=True)])
+                                 [call('config', '--quiet'), call('config', '--format', 'json', capture=True)])
         self.deployment.healthy.assert_not_called()
 
     def test_rollback_keeps_confirmed_recovery_when_drain_fails_or_is_interrupted(self):
@@ -134,9 +149,12 @@ class DeploymentTest(unittest.TestCase):
             with self.subTest(active=active):
                 self.deployment.write_active(active)
                 self.events.clear()
+                self.deployment.healthy.reset_mock()
                 self.sleep.reset_mock()
                 self.sleep.side_effect = self.advance_clock
                 self.deployment.execute('deploy')
+                self.assertEqual(self.deployment.healthy.call_args_list,
+                                 [call(active, allow_legacy=True), call(candidate)])
                 self.assertEqual(self.deployment.active(), candidate)
                 self.assertIn(('pull', candidate), self.events)
                 self.assertIn(('up', '-d', '--no-deps', '--pull', 'never', '--force-recreate', candidate),
@@ -149,9 +167,9 @@ class DeploymentTest(unittest.TestCase):
 
     def test_rollback_starts_retained_container_without_pulling_or_recreating(self):
         self.deployment.write_active('app_green')
-        self.deployment.healthy.side_effect = lambda slot: self.assertEqual(slot, 'app')
+        self.deployment.healthy.side_effect = lambda slot, **kwargs: self.assertEqual(slot, 'app')
         self.deployment.execute('rollback')
-        self.deployment.healthy.assert_called_once_with('app')
+        self.deployment.healthy.assert_called_once_with('app', allow_legacy=True)
         self.assertFalse(any(item.args[0] == 'app_green' for item in self.deployment.proxy.call_args_list))
         self.assertEqual(self.deployment.active(), 'app')
         self.assertIn(('start', 'app'), self.events)
@@ -193,23 +211,42 @@ class DeploymentTest(unittest.TestCase):
                     self.deployment.active_file.write_text(value)
                 with self.assertRaises((RuntimeError, FileNotFoundError)):
                     self.deployment.execute('deploy')
-                self.assertEqual(self.events, [('config', '--quiet'), ('config', '--images', 'app_green')])
+                self.assertEqual(self.events, [('config', '--quiet'), ('config', '--format', 'json')])
 
     def test_init_preserves_existing_app_and_starts_only_nginx(self):
         self.deployment.active_file.unlink()
         self.deployment.execute('init')
         self.assertEqual(self.deployment.active(), 'app')
-        self.assertEqual(self.events, [('config', '--quiet'), ('config', '--images', 'app_green'),
+        self.assertEqual(self.events, [('config', '--quiet'), ('config', '--format', 'json'),
                                        ('up', '-d', '--no-deps', 'nginx')])
-        self.deployment.healthy.assert_called_once_with('app')
+        self.deployment.healthy.assert_called_once_with('app', allow_legacy=True)
         self.deployment.proxy.assert_called_once_with('app', 'app')
+
+    def test_init_adopts_legacy_blue_using_live_health_without_recreating_it(self):
+        self.deployment.active_file.unlink()
+        self.deployment.healthy = deploy.Deployment.healthy.__get__(self.deployment)
+        self.deployment.run.return_value = 'running missing'
+        original_dc = self.deployment.dc.side_effect
+
+        def dc(*args, capture=False):
+            result = original_dc(*args, capture=capture)
+            return '200' if args[-1] == 'http://127.0.0.1:8080/' else result
+
+        self.deployment.dc.side_effect = dc
+        self.deployment.execute('init')
+        self.assertEqual(self.deployment.active(), 'app')
+        self.assertIn(('exec', '-T', 'app', 'curl', '--fail', '--silent', '--show-error',
+                       '--max-time', '5', '--output', '/dev/null',
+                       'http://127.0.0.1:8081/actuator/health'), self.events)
+        mutations = [event for event in self.events if event[0] in ('up', 'start', 'stop', 'pull', 'rm', 'down')]
+        self.assertEqual(mutations, [('up', '-d', '--no-deps', 'nginx')])
 
     def test_repeated_init_refuses_to_overwrite_existing_state(self):
         self.deployment.write_active('app_green')
         with self.assertRaisesRegex(RuntimeError, 'Already initialized'):
             self.deployment.execute('init')
         self.assertEqual(self.deployment.active(), 'app_green')
-        self.assertEqual(self.events, [('config', '--quiet'), ('config', '--images', 'app_green')])
+        self.assertEqual(self.events, [('config', '--quiet'), ('config', '--format', 'json')])
 
 
 class HealthGateTest(unittest.TestCase):
@@ -217,6 +254,69 @@ class HealthGateTest(unittest.TestCase):
         self.deployment = deploy.Deployment(Path('/unused-test-directory'), health_timeout=1)
         self.deployment.container = Mock(return_value='candidate-id')
         self.deployment.dc = Mock(return_value='200')
+
+    def test_legacy_blue_requires_successful_management_then_api_probe(self):
+        self.deployment.run = Mock(return_value='running missing')
+        self.deployment.dc.side_effect = ['', '200']
+        self.deployment.healthy('app', allow_legacy=True)
+        self.assertEqual(self.deployment.dc.call_args_list,
+                         [call('exec', '-T', 'app', 'curl', '--fail', '--silent', '--show-error',
+                               '--max-time', '5', '--output', '/dev/null',
+                               'http://127.0.0.1:8081/actuator/health', capture=True),
+                          call('exec', '-T', 'app', 'curl', '--silent', '--show-error', '--max-time', '5',
+                               '--output', '/dev/null', '--write-out', '%{http_code}',
+                               'http://127.0.0.1:8080/', capture=True)])
+
+    def test_legacy_blue_failed_management_health_is_rejected_before_api_probe(self):
+        self.deployment.run = Mock(return_value='running missing')
+        self.deployment.dc.side_effect = subprocess.CalledProcessError(22, ['curl', '--fail'])
+        with patch.object(deploy.time, 'monotonic', side_effect=[0, 0.5, 2]), \
+                patch.object(deploy.time, 'sleep') as sleep:
+            with self.assertRaisesRegex(RuntimeError, 'legacy HTTP health did not become ready within 1s'):
+                self.deployment.healthy('app', allow_legacy=True)
+        self.assertEqual(self.deployment.dc.call_count, 2)
+        sleep.assert_called_once_with(2)
+        self.assertIn('--fail', self.deployment.dc.call_args.args)
+        self.assertTrue(all(item.args[-1] == 'http://127.0.0.1:8081/actuator/health'
+                            for item in self.deployment.dc.call_args_list))
+
+    def test_legacy_blue_retries_connection_refused_then_accepts_health_and_api_401(self):
+        self.deployment.health_timeout = 5
+        self.deployment.run = Mock(return_value='running missing')
+        self.deployment.dc.side_effect = [subprocess.CalledProcessError(7, ['curl', '--fail']), '', '401']
+        with patch.object(deploy.time, 'monotonic', side_effect=[0, 1]), \
+                patch.object(deploy.time, 'sleep') as sleep:
+            self.deployment.healthy('app', allow_legacy=True)
+        sleep.assert_called_once_with(2)
+        self.assertEqual(self.deployment.run.call_count, 2)
+        requests = self.deployment.dc.call_args_list
+        self.assertEqual(requests[0], requests[1])
+        self.assertIn('--fail', requests[1].args)
+        self.assertEqual(requests[1].args[-1], 'http://127.0.0.1:8081/actuator/health')
+        self.assertEqual(requests[2].args[-1], 'http://127.0.0.1:8080/')
+
+    def test_legacy_blue_still_rejects_failing_api_after_management_health_passes(self):
+        self.deployment.run = Mock(return_value='running missing')
+        self.deployment.dc.side_effect = ['', '503']
+        with self.assertRaisesRegex(RuntimeError, 'HTTP status 503'):
+            self.deployment.healthy('app', allow_legacy=True)
+        self.assertEqual(self.deployment.dc.call_count, 2)
+
+    def test_green_cannot_use_legacy_exception_and_blue_is_strict_by_default(self):
+        self.deployment.run = Mock(return_value='running missing')
+        for slot, allow_legacy in (('app_green', True), ('app_green', False), ('app', False)):
+            with self.subTest(slot=slot, allow_legacy=allow_legacy):
+                with self.assertRaisesRegex(RuntimeError, 'HEALTHCHECK'):
+                    self.deployment.healthy(slot, allow_legacy=allow_legacy)
+                self.deployment.dc.assert_not_called()
+
+    def test_legacy_exception_does_not_accept_stopped_blue(self):
+        for status in ('exited missing', 'dead missing'):
+            with self.subTest(status=status):
+                self.deployment.run = Mock(return_value=status)
+                with self.assertRaisesRegex(RuntimeError, 'HEALTHCHECK'):
+                    self.deployment.healthy('app', allow_legacy=True)
+                self.deployment.dc.assert_not_called()
 
     def test_missing_healthcheck_or_exited_container_is_rejected_before_api_probe(self):
         for state in ('running missing', 'exited unhealthy', 'dead unhealthy'):

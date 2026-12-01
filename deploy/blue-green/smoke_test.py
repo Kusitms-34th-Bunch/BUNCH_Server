@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location('blue_green_smoke_deploy', ROOT / 'deploy.py')
 deploy = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(deploy)
-TEST_IMAGE = 'python:3.12-alpine'
+TEST_IMAGE = 'public.ecr.aws/docker/library/python:3.12-alpine'
 
 # Files are mounted into the official Python image; no package installation,
 # custom registry, privileged containers or application build is required.
@@ -46,6 +46,9 @@ if '--health' in sys.argv:
 
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 slot = socket.gethostname()
+startup_delay = Path('/control/startup-delay-' + slot)
+if startup_delay.exists():
+    time.sleep(float(startup_delay.read_text()))
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == '/slow':
@@ -107,6 +110,7 @@ class DockerSmokeTest(unittest.TestCase):
         self.directory = Path(temporary.name)
         self.control = self.directory / 'control'
         self.control.mkdir()
+        (self.control / 'startup-delay-blue').write_text('3')
         self.assets = self.directory / 'assets'
         self.assets.mkdir()
         shutil.copy2(ROOT / 'compose.yaml', self.assets / 'compose.yaml')
@@ -150,6 +154,7 @@ services:
   app_green:
     hostname: green
   nginx:
+    image: public.ecr.aws/docker/library/nginx:stable-alpine
     ports:
       - "127.0.0.1::8080"
 ''')
@@ -174,7 +179,12 @@ services:
         # Registered before startup so assertion, setup and command failures
         # clean up exactly this random project, never any unrelated resources.
         self.addCleanup(self.cleanup_project)
-        self.deployment.dc('up', '-d', '--no-deps', 'app')
+        # Only the pre-existing blue lacks Docker HEALTHCHECK. The persistent
+        # base retains its healthcheck for every newly deployed candidate.
+        legacy_overlay = self.directory / 'legacy-init.yaml'
+        legacy_overlay.write_text('services:\n  app:\n    healthcheck:\n      disable: true\n')
+        self.deployment.run(*self.deployment.compose, '-f', str(legacy_overlay),
+                            'up', '-d', '--no-deps', 'app')
         self.deployment.execute('init')
         address = self.deployment.dc('port', 'nginx', '8080', capture=True)
         self.assertTrue(address.startswith('127.0.0.1:'), address)
@@ -224,6 +234,9 @@ services:
     def test_transitions_rollback_and_failed_candidate_with_continuous_http(self):
         original_blue, running = self.container_state('app')
         self.assertTrue(running)
+        self.assertEqual(self.deployment.run('docker', 'inspect', '--format',
+                                             '{{if .State.Health}}present{{else}}missing{{end}}',
+                                             original_blue, capture=True), 'missing')
         # Keep a request open in the old worker until Nginx confirms the new
         # workers. Release during drain, below the copied config's 3s bound.
         with ThreadPoolExecutor(max_workers=2) as executor:
@@ -246,12 +259,30 @@ services:
         retained_green, running = self.container_state('app_green')
         self.assertTrue(running)
 
+        # Restart the retained legacy container, including its delayed HTTP
+        # readiness. No Docker health metadata or new container is introduced.
+        self.deployment.execute('rollback')
+        self.assertEqual(self.deployment.active(), 'app')
+        self.assertEqual(self.request(), 'blue')
+        self.assertEqual(self.container_state('app'), (original_blue, True))
+        self.assertEqual(self.container_state('app_green'), (retained_green, False))
+        self.assertEqual(self.deployment.run('docker', 'inspect', '--format',
+                                             '{{if .State.Health}}present{{else}}missing{{end}}',
+                                             original_blue, capture=True), 'missing')
+        self.deployment.execute('rollback')
+        self.assertEqual(self.request(), 'green')
+        self.assertEqual(self.container_state('app'), (original_blue, False))
+        self.assertEqual(self.container_state('app_green'), (retained_green, True))
+        (self.control / 'startup-delay-blue').unlink()
+
         self.deployment.execute('deploy')
         self.assertEqual(self.deployment.active(), 'app')
         self.assertEqual(self.request(), 'blue')
         replacement_blue, running = self.container_state('app')
         self.assertTrue(running)
         self.assertNotEqual(replacement_blue, original_blue)
+        self.assertEqual(self.deployment.run('docker', 'inspect', '--format', '{{.State.Health.Status}}',
+                                             replacement_blue, capture=True), 'healthy')
         self.assertEqual(self.container_state('app_green'), (retained_green, False))
 
         self.deployment.execute('rollback')

@@ -32,6 +32,10 @@ printf '%s' "$GITHUB_TOKEN" |
         echo 'Blue-green setup is missing in ~/prod; complete the initial setup first.' >&2
         exit 1
       }
+      test -f \"\$HOME/prod/.blue-green/tunnel-ready\" || {
+        echo 'API Tunnel routing is not confirmed; verify nginx routing before enabling CI deployment.' >&2
+        exit 1
+      }
       release=\"\$HOME/bunch-deploy/releases/$GITHUB_SHA\"
       mkdir -p \"\$release\"
       tar -xzf \"\$archive\" -C \"\$release\"
