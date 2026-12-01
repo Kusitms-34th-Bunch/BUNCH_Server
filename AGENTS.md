@@ -15,6 +15,7 @@ USE CODEX NATIVE SUBAGENTS FOR INDEPENDENT PARALLEL SUBTASKS WHEN THAT IMPROVES 
 | 개발 순서·구현 규칙·필수 완료 조건 | [GROUND_RULES](docs/GROUND_RULES.md) |
 | 제품 목표·기능 ID·우선순위·공통 정책 | [PRD](docs/PRD.md) |
 | 로그인·가입 계약 | [인증 Spec](docs/specs/auth.md) |
+| 어드민 로그인·세션 계약 | [어드민 로그인 Spec](docs/specs/admin-auth.md) |
 | 번치 생성·초대·참여 계약 | [온보딩 Spec](docs/specs/onboarding.md) |
 
 작업 경로의 하위 AGENTS.md도 읽는다. 공통 규칙을 복제하지 않는다.
