@@ -19,6 +19,7 @@ USE CODEX NATIVE SUBAGENTS FOR INDEPENDENT PARALLEL SUBTASKS WHEN THAT IMPROVES 
 | 번치 생성·초대·참여 계약 | [온보딩 Spec](docs/specs/onboarding.md) |
 | 신고 당시 내용 저장·보존 | [신고 기록 보존 Spec](docs/specs/report-snapshot.md) |
 | 어드민 신고 조회 | [신고 조회 Spec](docs/specs/admin-report-query.md) |
+| 어드민 신고 처리 | [신고 처리 Spec](docs/specs/admin-report-action.md) |
 
 작업 경로의 하위 AGENTS.md도 읽는다. 공통 규칙을 복제하지 않는다.
 제품 정책은 PRD와 관련 Spec을 확인하고, 충돌은 PRD의 원문 우선순위를 따른다.
