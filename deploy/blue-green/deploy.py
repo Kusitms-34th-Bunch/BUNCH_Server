@@ -206,14 +206,14 @@ def main():
     parser.add_argument('action', choices=('init', 'deploy', 'rollback'))
     parser.add_argument('--directory', type=Path, default=Path.cwd(), help='Existing server Compose directory')
     parser.add_argument('--health-timeout', type=int, default=180)
-    parser.add_argument('--sha', help='Full published commit SHA to restore with rollback')
+    parser.add_argument('--sha', help='Full published commit SHA to deploy or restore')
     args = parser.parse_args()
     if args.health_timeout < 1:
         parser.error('--health-timeout must be positive')
     image = None
     if args.sha is not None:
-        if args.action != 'rollback' or not re.fullmatch(r'[0-9a-f]{40}', args.sha):
-            parser.error('--sha requires rollback and a full lowercase 40-character commit SHA')
+        if args.action not in ('deploy', 'rollback') or not re.fullmatch(r'[0-9a-f]{40}', args.sha):
+            parser.error('--sha requires deploy or rollback and a full lowercase 40-character commit SHA')
         image = IMAGE.rsplit(':', 1)[0] + ':' + args.sha
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:

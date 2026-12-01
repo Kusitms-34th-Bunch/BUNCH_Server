@@ -135,7 +135,7 @@ jobs:
       - name: Test blue-green switching with local HTTP stubs
         run: python3 deploy/blue-green/smoke_test.py
       - name: Log in to GHCR
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.result == 'success' && needs.changes.outputs.app == 'true'
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main') && needs.changes.result == 'success' && needs.changes.outputs.app == 'true'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -143,7 +143,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build and push image
         id: publish
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.result == 'success' && needs.changes.outputs.app == 'true'
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main') && needs.changes.result == 'success' && needs.changes.outputs.app == 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -157,7 +157,7 @@ jobs:
       - name: Pull published image on server
         if: steps.publish.outcome == 'success'
         env:
-          APP_IMAGE: ghcr.io/kusitms-34th-bunch/bunch_server:latest
+          APP_IMAGE: ghcr.io/kusitms-34th-bunch/bunch_server:${{ github.sha }}
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
           SSH_PASSWORD: ${{ secrets.SSH_PASSWORD }}

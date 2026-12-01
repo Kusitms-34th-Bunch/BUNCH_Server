@@ -82,7 +82,7 @@ class DeploymentTest(unittest.TestCase):
         self.deployment.proxy.assert_called_once_with('app', 'app')
         self.assertFalse(any('reload' in event for event in self.events))
 
-    def test_sha_rollback_pulls_and_waits_only_inactive_slot_using_requested_image(self):
+    def test_sha_deploy_and_rollback_pull_and_wait_only_inactive_slot_using_requested_image(self):
         selected = deploy.Deployment(self.deployment.directory, health_timeout=17, image=SHA_IMAGE)
         for method in ('dc', 'run', 'healthy', 'proxy'):
             setattr(selected, method, getattr(self.deployment, method))
@@ -90,12 +90,15 @@ class DeploymentTest(unittest.TestCase):
         self.model['services']['app_green']['image'] = SHA_IMAGE
         self.assertEqual(selected.image, SHA_IMAGE)
         self.assertEqual(selected.env['APP_IMAGE'], SHA_IMAGE)
-        for active, candidate in (('app', 'app_green'), ('app_green', 'app')):
-            with self.subTest(active=active):
+        for action, active, candidate in (('deploy', 'app', 'app_green'),
+                                          ('deploy', 'app_green', 'app'),
+                                          ('rollback', 'app', 'app_green'),
+                                          ('rollback', 'app_green', 'app')):
+            with self.subTest(action=action, active=active):
                 selected.write_active(active)
                 self.events.clear()
                 selected.healthy.reset_mock()
-                selected.execute('rollback')
+                selected.execute(action)
                 self.assertEqual(selected.active(), candidate)
                 mutations = [event for event in self.events if event[0] in ('pull', 'up', 'start', 'stop')]
                 self.assertEqual(mutations,
@@ -103,7 +106,9 @@ class DeploymentTest(unittest.TestCase):
                                   ('up', '-d', '--no-deps', '--pull', 'never', '--force-recreate',
                                    '--wait', '--wait-timeout', '17', candidate),
                                   ('stop', active)])
-                selected.healthy.assert_called_once_with(candidate)
+                expected_health = ([call(active, allow_legacy=True), call(candidate)]
+                                   if action == 'deploy' else [call(candidate)])
+                self.assertEqual(selected.healthy.call_args_list, expected_health)
 
     def test_requested_sha_image_gate_rejects_latest_even_when_it_is_default_image(self):
         selected = deploy.Deployment(self.deployment.directory, image=SHA_IMAGE)
@@ -307,20 +312,23 @@ class DeploymentTest(unittest.TestCase):
 
 
 class CommandLineTest(unittest.TestCase):
-    def test_sha_rollback_passes_full_commit_image_to_deployment(self):
-        with patch.object(deploy.sys, 'argv', ['deploy.py', 'rollback', '--sha', SHA,
-                                              '--directory', '/unused-test-directory']), \
-                patch.object(deploy, 'Deployment') as constructor, \
-                patch.object(deploy.signal, 'signal'):
-            self.assertEqual(deploy.main(), 0)
-        constructor.assert_called_once()
-        passed_arguments = list(constructor.call_args.args) + list(constructor.call_args.kwargs.values())
-        self.assertIn(SHA_IMAGE, passed_arguments)
-        constructor.return_value.execute.assert_called_once_with('rollback')
+    def test_sha_deploy_and_rollback_pass_full_commit_image_to_deployment(self):
+        for action in ('deploy', 'rollback'):
+            with self.subTest(action=action), \
+                    patch.object(deploy.sys, 'argv', ['deploy.py', action, '--sha', SHA,
+                                                      '--directory', '/unused-test-directory']), \
+                    patch.object(deploy, 'Deployment') as constructor, \
+                    patch.object(deploy.signal, 'signal'):
+                self.assertEqual(deploy.main(), 0)
+                constructor.assert_called_once()
+                passed_arguments = list(constructor.call_args.args) + list(constructor.call_args.kwargs.values())
+                self.assertIn(SHA_IMAGE, passed_arguments)
+                constructor.return_value.execute.assert_called_once_with(action)
 
     def test_invalid_sha_or_sha_on_other_actions_refuses_before_docker_is_called(self):
-        arguments = [('rollback', sha) for sha in ('', '1234567', 'a' * 39, 'a' * 41, 'g' * 40, 'latest')]
-        arguments += [('init', SHA), ('deploy', SHA)]
+        arguments = [(action, sha) for action in ('deploy', 'rollback')
+                     for sha in ('', '1234567', 'a' * 39, 'a' * 41, 'g' * 40, 'latest')]
+        arguments += [('init', SHA)]
         for action, sha in arguments:
             with self.subTest(action=action, sha=sha), \
                     patch.object(deploy.sys, 'argv', ['deploy.py', action, '--sha', sha]), \

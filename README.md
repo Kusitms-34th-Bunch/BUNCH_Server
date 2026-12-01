@@ -307,7 +307,8 @@ python3 deploy/monitoring/smoke_test.py
 바탕으로 공통 기반을 분리했다. 원본 Git 이력은 가져오지 않았다.
 
 CI는 dev 대상 PR과 dev/main push에서 관련 빌드·테스트를 실행한다.
-앱 이미지 빌드 입력이 바뀐 main push만 latest와 전체 SHA 이미지를 게시하고 운영 블루그린 배포를 수행한다.
+앱 이미지 빌드 입력이 바뀐 dev/main push는 latest와 전체 SHA 이미지를 게시하고 각각 `~/dev`·`~/prod`에 실제 배포한다.
+CI는 해당 실행의 커밋 SHA 이미지로 전환하며 수동 deploy의 기본 이미지는 latest다.
 배포 코드·테스트만 바뀌면 검증만 수행하고, 문서만 바뀌면 빌드·배포를 건너뛴다. 최초 도입과 실행 명령은 [배포 안내](deploy/README.md)를 따른다.
 원격 연결과 브랜치 보호는 설정했다. CodeRabbit은 설치되어 있고 Gemini 연결은 후속 작업이다.
 확정 마감일은 없다.
