@@ -1,0 +1,11 @@
+package com.bunch.report.domain
+
+import com.bunch.bunch.domain.BunchReportReason
+
+/** What the admin report list is narrowed by (admin specification 9.3.2). A null value narrows nothing. */
+data class ReportFilter(
+    val status: ReportStatus,
+    val type: ReportTargetType?,
+    val reason: BunchReportReason?,
+    val query: String?
+)

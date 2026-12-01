@@ -1,0 +1,53 @@
+package com.bunch.report.dto
+
+import java.time.Instant
+
+/** A reported bundle as it is now. The images are the keys of the stored files. */
+data class BundleTargetRow(
+    val title: String,
+    val publishedAt: Instant?,
+    val bunchName: String,
+    val bunchImageKey: String?,
+    val photoCount: Int
+)
+
+/** A comment or reply as it is now. */
+data class CommentRow(
+    val id: Long,
+    val bundleId: Long,
+    val parentId: Long?,
+    val authorNickname: String?,
+    val authorImageKey: String?,
+    val bunchName: String,
+    val content: String,
+    val createdAt: Instant,
+    val deleted: Boolean
+)
+
+/** The bundle a comment is under, as the line above it shows it. */
+data class BundleLineRow(
+    val title: String,
+    val publishedAt: Instant?,
+    val bunchName: String
+)
+
+/** A reported bunch as it is now. */
+data class BunchTargetRow(
+    val name: String,
+    val imageKey: String?,
+    val visibility: String,
+    val introduction: String,
+    val createdAt: Instant,
+    val memberCount: Int,
+    val bundleCount: Int,
+    val followerCount: Int,
+    val blockedByCount: Int,
+    val mainAdminNickname: String?
+)
+
+/** What was stored when a report was accepted. [content] is the JSON text of the stored values. */
+data class StoredSnapshot(
+    val targetBunchName: String?,
+    val content: String,
+    val nicknames: List<Pair<String, String?>>
+)

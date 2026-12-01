@@ -1,0 +1,58 @@
+package com.bunch.admin.controller
+
+import com.bunch.admin.controller.AdminResponses.noStore
+import com.bunch.admin.service.AdminReportDetailService
+import com.bunch.admin.service.AdminReportListService
+import com.bunch.bunch.domain.BunchReportReason
+import com.bunch.report.domain.ReportFilter
+import com.bunch.report.domain.ReportSort
+import com.bunch.report.domain.ReportStatus
+import com.bunch.report.domain.ReportTargetType
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.RestController
+
+/** The reports as BUNCH Admin reads them. The admin filter chain lets only an administrator in. */
+@RestController
+@RequestMapping("/api/v1/admin/reports")
+class AdminReportController(
+    private val lists: AdminReportListService,
+    private val details: AdminReportDetailService
+) {
+    @GetMapping
+    fun list(
+        @RequestParam(defaultValue = "RECEIVED")
+        status: ReportStatus,
+        @RequestParam(required = false)
+        type: ReportTargetType?,
+        @RequestParam(required = false)
+        reason: BunchReportReason?,
+        @RequestParam(required = false)
+        query: String?,
+        @RequestParam(defaultValue = "LATEST")
+        sort: ReportSort,
+        @RequestParam(defaultValue = "1")
+        page: Int,
+        @RequestParam(defaultValue = "20")
+        size: Int
+    ) = noStore(lists.list(ReportFilter(status, type, reason, query), sort, page, size))
+
+    @GetMapping("/pending-count")
+    fun pendingCount() = noStore(lists.pendingCount())
+
+    @GetMapping("/{reportNo}")
+    fun detail(
+        @PathVariable
+        reportNo: Long
+    ) = noStore(details.detail(reportNo))
+
+    @GetMapping("/{reportNo}/history")
+    fun history(
+        @PathVariable
+        reportNo: Long,
+        @RequestParam(required = false)
+        reason: BunchReportReason?
+    ) = noStore(details.history(reportNo, reason))
+}
