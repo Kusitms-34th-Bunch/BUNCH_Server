@@ -114,8 +114,9 @@ class AdminBundleReportActionIntegrationTest : BunchIntegrationSupport() {
         contentReports.bundle(scene.mate, scene.bundle, reason())
 
         val number = number()
-        assertThat(detail(number)["status"].asText()).isEqualTo("RECEIVED")
-        assertThat(detail(number)["receivedCount"].asInt()).isEqualTo(1)
+        // Opening the detail starts the review of the new report.
+        assertThat(detail(number)["status"].asText()).isEqualTo("REVIEWING")
+        assertThat(detail(number)["unhandledCount"].asInt()).isEqualTo(1)
         act(number, "DISMISS").andExpect(status().isOk)
         assertThat(detail(number)["bundle"]["hidden"].asBoolean()).isTrue()
     }
