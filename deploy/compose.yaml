@@ -36,6 +36,7 @@ services:
 
   app:
     image: ${APP_IMAGE}
+    pull_policy: always
     restart: unless-stopped
     logging: *logging
     env_file: .env
