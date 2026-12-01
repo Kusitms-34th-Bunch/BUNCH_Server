@@ -52,7 +52,9 @@ class AdminReportActionService(
         val status = when (action) {
             ModerationActionType.HIDE, ModerationActionType.DELETE -> ReportStatus.ACTIONED
             ModerationActionType.DISMISS -> ReportStatus.DISMISSED
-            ModerationActionType.UNHIDE, ModerationActionType.AUTHOR_DELETED -> fail(ErrorCode.INVALID_INPUT)
+            ModerationActionType.UNHIDE,
+            ModerationActionType.AUTHOR_DELETED,
+            ModerationActionType.AUTHOR_WITHDRAWN -> fail(ErrorCode.INVALID_INPUT)
         }
         val target = lockedTarget(reportNo)
 

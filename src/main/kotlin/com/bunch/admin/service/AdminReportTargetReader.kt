@@ -21,7 +21,7 @@ import java.time.OffsetDateTime
 
 /**
  * The target of a report as the detail shows it: what there is now, and what was stored with the latest report when it
- * is gone. A target that is gone has no images, as they are not kept.
+ * is gone. A target that is gone has no images, as they are not kept, but a writer has their current one.
  */
 @Component
 class AdminReportTargetReader(
@@ -143,6 +143,7 @@ class AdminReportTargetReader(
         authorMemberId = row.authorMemberId,
         authorNickname = if (row.deleted) kept.authorNickname else row.authorNickname,
         authorImageUrl = imageUrls.profile(row.authorImageKey),
+        authorWithdrawn = row.authorWithdrawn,
         bunchName = if (row.deleted) kept.bunchName else row.bunchName,
         createdAt = row.createdAt,
         content = if (row.deleted) kept.text else row.content,
@@ -189,18 +190,24 @@ class AdminReportTargetReader(
         author: SnapshotMember?,
         bunchName: String?,
         reported: Boolean
-    ) = AdminComment(
-        type = type,
-        authorMemberId = author?.memberId,
-        authorNickname = author?.nickname,
-        authorImageUrl = null,
-        bunchName = bunchName,
-        createdAt = node.time("createdAt"),
-        content = node.text("text"),
-        reported = reported,
-        deleted = true,
-        hidden = false
-    )
+    ): AdminComment {
+        // Their images are not kept, so the current one of the writer is shown (planning answer of 2026-12-02).
+        val writer = author?.let { targets.findWriter(it.memberId) }
+
+        return AdminComment(
+            type = type,
+            authorMemberId = author?.memberId,
+            authorNickname = author?.nickname,
+            authorImageUrl = imageUrls.profile(writer?.imageKey),
+            authorWithdrawn = writer?.withdrawn ?: false,
+            bunchName = bunchName,
+            createdAt = node.time("createdAt"),
+            content = node.text("text"),
+            reported = reported,
+            deleted = true,
+            hidden = false
+        )
+    }
 
     private fun stored(summary: ReportSummary): StoredSnapshot? = targets.findSnapshot(summary.reportNo)
 

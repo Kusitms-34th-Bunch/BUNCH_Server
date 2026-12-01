@@ -34,6 +34,7 @@ class AdminReportDetailService(
             status = summary.status,
             reportCount = summary.reportCount,
             receivedCount = state.receivedCount,
+            unhandledCount = state.unhandledCount,
             deleted = summary.deleted,
             latestReport = reports.findReports(key, null).first(),
             actions = moderation.findHistory(key.kind, key.targetId)
@@ -45,6 +46,16 @@ class AdminReportDetailService(
             ReportTargetType.COMMENT, ReportTargetType.REPLY ->
                 response.copy(comment = targets.comment(key, summary))
         }
+    }
+
+    /**
+     * Opening the detail turns the received reports of the target into reviewed ones (planning answer of 2026-12-02).
+     * It commits before the detail is read, which reads in a snapshot of its own.
+     */
+    @Transactional
+    fun startReview(reportNo: Long) {
+        val key = key(reportNo)
+        moderation.startReview(key.kind, key.targetId)
     }
 
     /** The reports of the same target, the latest first (9.3.6, 9.3.10, 9.3.13). */

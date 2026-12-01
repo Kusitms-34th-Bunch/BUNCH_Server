@@ -37,6 +37,8 @@ data class AdminReportDetailResponse(
     val status: ReportStatus,
     val reportCount: Int,
     val receivedCount: Int,
+    // Received and being reviewed. Opening the detail turns the received ones into reviewed ones.
+    val unhandledCount: Int,
     val deleted: Boolean,
     val latestReport: ReportEntry,
     // What was done about the target, the latest first (9.3.8).
@@ -75,6 +77,7 @@ data class AdminComment(
     // Whose comment it is, which the reports of a member are counted by (9.3.16). Null when it is not known any more.
     val authorMemberId: Long?,
     val authorNickname: String?,
+    val authorWithdrawn: Boolean,
     val authorImageUrl: String?,
     val bunchName: String?,
     val createdAt: Instant?,

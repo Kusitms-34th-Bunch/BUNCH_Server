@@ -20,11 +20,18 @@ data class CommentRow(
     val authorMemberId: Long,
     val authorNickname: String?,
     val authorImageKey: String?,
+    val authorWithdrawn: Boolean,
     val bunchName: String,
     val content: String,
     val createdAt: Instant,
     val deleted: Boolean,
     val hidden: Boolean
+)
+
+/** What is shown of a writer whose comment is gone: their current image, as none is kept. */
+data class WriterRow(
+    val imageKey: String?,
+    val withdrawn: Boolean
 )
 
 /** The bundle a comment is under, as the line above it shows it. */

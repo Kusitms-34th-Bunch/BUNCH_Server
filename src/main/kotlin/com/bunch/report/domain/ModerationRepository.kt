@@ -50,6 +50,15 @@ class ModerationRepository(
             .addValue("kind", kind)
     ) { row, _ -> BunchReportReason.valueOf(row.getString("reason")) }.singleOrNull()
 
+    /** The reports of a target that no one has looked at are now being looked at. */
+    fun startReview(
+        kind: String,
+        targetId: Long
+    ) {
+        val sql = if (kind == "BUNCH") START_PROFILE_REVIEW else START_CONTENT_REVIEW
+        jdbc.update(sql, MapSqlParameterSource("kind", kind).addValue("targetId", targetId))
+    }
+
     fun record(
         action: ModerationActionType,
         kind: String,
@@ -104,6 +113,14 @@ class ModerationRepository(
         jdbc.update(CLOSE_REMOVED_BUNCHES, MapSqlParameterSource("now", Timestamp.from(now)))
 
     private companion object {
+        const val START_CONTENT_REVIEW = """
+            UPDATE social_content_reports SET status = 'REVIEWING'
+            WHERE target_kind = :kind AND target_id = :targetId AND status = 'RECEIVED'"""
+
+        const val START_PROFILE_REVIEW = """
+            UPDATE bunch_profile_reports SET status = 'REVIEWING'
+            WHERE target_bunch_id = :targetId AND status = 'RECEIVED'"""
+
         const val CLOSE_REMOVED_CONTENT = """
             WITH closed AS (
                 UPDATE social_content_reports r SET status = 'ACTIONED', reviewed_at = :now
@@ -115,10 +132,12 @@ class ModerationRepository(
             )
             INSERT INTO moderation_actions (action, target_kind, target_id, target_member_id, reason, created_at)
             SELECT DISTINCT ON (closed.target_kind, closed.target_id)
-                'AUTHOR_DELETED', closed.target_kind, closed.target_id, m.member_id, closed.reason, :now
+                CASE WHEN writer.account_status = 'WITHDRAWN' THEN 'AUTHOR_WITHDRAWN' ELSE 'AUTHOR_DELETED' END,
+                closed.target_kind, closed.target_id, m.member_id, closed.reason, :now
             FROM closed
             LEFT JOIN report_snapshots s ON s.content_report_id = closed.id
             LEFT JOIN report_snapshot_members m ON m.snapshot_id = s.id AND m.role = 'AUTHOR'
+            LEFT JOIN members writer ON writer.id = m.member_id
             ORDER BY closed.target_kind, closed.target_id, closed.created_at DESC, closed.id DESC"""
 
         const val CLOSE_REMOVED_BUNCHES = """
