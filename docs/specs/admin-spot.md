@@ -1,8 +1,8 @@
-# 어드민 번치 스팟 등록·수정 서버·DB 계약
+# 어드민 번치 스팟 관리 서버·DB 계약
 
-이슈 #283. 원문은 어드민 기능명세 9.4.5~9.4.12와 9.4.13의 수정(ADMIN-04)이다. BUNCH SPOT은 피드 광고 카드
+이슈 #283(등록·수정), #285(목록·상세·노출 중지). 원문은 어드민 기능명세 9.4(ADMIN-04)이다. BUNCH SPOT은 피드 광고 카드
 ([피드 광고](feed-ads.md))다. 모든 API는 관리자 인증이 필요하다([관리자 인증](admin-auth.md)).
-목록·상세 Drawer·노출 중지(9.4.1~9.4.4, 9.4.13, 9.4.14)와 성과 집계는 이 이슈의 범위가 아니다.
+성과 집계(9.4.4의 콕·숨김 열, 9.4.13의 성과)는 아직 제공하지 않는다.
 
 ## API
 
@@ -10,7 +10,9 @@
 | --- | --- |
 | `POST /api/v1/admin/spots` | 새 스팟을 임시 저장하거나 등록 |
 | `PUT /api/v1/admin/spots/{spotId}` | 임시 저장 이어 쓰기·등록, 등록한 스팟 수정 |
-| `GET /api/v1/admin/spots/{spotId}` | 작성·수정 화면을 채울 값 |
+| `GET /api/v1/admin/spots/{spotId}` | 상세 Drawer와 작성·수정 화면을 채울 값 |
+| `GET /api/v1/admin/spots` | 목록 |
+| `POST /api/v1/admin/spots/{spotId}/stop` | 노출 중지 |
 
 `POST`·`PUT`은 `multipart/form-data`다. `spot` 파트(`application/json`, 필수)와 `photo` 파트(선택)를 보낸다.
 폼 전체를 보내며, 보내지 않은 값은 비운다. 사진만은 보내지 않으면 저장한 것을 유지한다.
@@ -34,7 +36,7 @@
 ### 응답
 
 `{id, status, name, introduction, tags, locationGuide, externalLink, place, startDate, endDate, photoUrl,
-createdAt, updatedAt}`. `status`는 `DRAFT`, `SCHEDULED`, `LIVE`, `ENDED`다. 임시 저장은 비어 있는 값이 `null`이다.
+createdAt, updatedAt, changes}`. `status`는 `DRAFT`, `SCHEDULED`, `LIVE`, `ENDED`다. 임시 저장은 비어 있는 값이 `null`이다.
 `photoUrl`은 서명 URL(2시간)이며, 이전 방식의 광고는 저장된 주소 그대로다.
 
 잘못된 값은 `COMMON_001/400`(`error.detail.field`), 없는 ID는 `RESOURCE_001/404`,
@@ -66,8 +68,34 @@ EXIF 방향을 적용해 JPEG로 다시 써서 저장한다(촬영 위치 등 �
 - 노출 중인 스팟은 시작일을 바꿀 수 없다.
 - 종료한 스팟도 수정할 수 있다. 중지한 스팟(`active=false`)은 수정해도 다시 노출하지 않는다.
 - 바뀐 값마다 `spot_changes`에 한 줄을 남긴다(예: `한 줄 소개 ‘A’ → ‘B’`, `대표 사진 변경`).
-  바뀐 것이 없으면 아무것도 쓰지 않는다. 이력 조회는 상세 Drawer 이슈에서 제공한다.
+  바뀐 것이 없으면 아무것도 쓰지 않는다. 상세의 `changes`는 `{changedAt, type, content}`이며 최근 것부터다.
+  `type`은 `EDIT`뿐이다. 노출 중지는 이력에 쓰지 않는다.
 - 개인 숨김과 콕한 장소는 수정해도 유지한다.
+
+## 목록
+
+`GET /api/v1/admin/spots?status=&searchField=&query=&sort=&page=&size=`
+
+| 값 | 설명 |
+| --- | --- |
+| `status` | `ALL`(기본), `LIVE`, `SCHEDULED`, `DRAFT`, `ENDED` |
+| `searchField` | `ALL`(기본, 장소명 또는 위치 안내), `NAME`, `LOCATION_GUIDE` |
+| `query` | 부분 일치, 대소문자 무시, 50자 이하. 선택한 탭 안에서 찾는다 |
+| `sort` | `LATEST`(기본), `OLDEST`. 등록한 시각이며 임시 저장은 처음 저장한 시각 |
+| `page`, `size` | 기본 1, 20. `size`는 100 이하 |
+
+응답은 `{items, totalCount, tabCounts, page, size}`다. `items`는
+`{id, status, name, introduction, photoUrl, locationGuide, startDate, endDate, createdAt}`이고 없는 값은 `null`이다.
+`tabCounts`는 `{all, live, scheduled, draft, ended}`로 검색어와 관계없는 전체 건수다.
+
+## 노출 중지
+
+`POST /api/v1/admin/spots/{spotId}/stop`, 본문 없음, 성공하면 `data=null`이다.
+
+- 노출 중이거나 노출 예정인 스팟을 중지한다. 「종료」는 중지할 수 없다(9.4.13 로직 4).
+- `active=false`와 `stopped_at`을 남긴다. 앱의 후보·단건 조회·콕에서 바로 빠지고 다시 노출할 수 없다.
+- 콕한 장소는 남는다.
+- 종료한 스팟과 임시 저장은 `ADMIN_003/409`, 없는 ID는 `RESOURCE_001/404`다.
 
 ## 노출 순서
 
@@ -78,3 +106,4 @@ EXIF 방향을 적용해 JPEG로 다시 써서 저장한다(촬영 위치 등 �
 
 `V67__bunch_spot.sql`: `feed_advertisements`에 `photo_asset_id`, `location_guide`, `starts_at`, `ends_at`을
 추가하고 `photo_url`의 `NOT NULL`을 없앤다(둘 중 하나는 필수). `spot_drafts`, `spot_changes`를 만든다.
+`V68__spot_stop.sql`: `feed_advertisements`에 `stopped_at`을 추가한다.
