@@ -1,5 +1,6 @@
 package com.bunch.report.dto
 
+import com.bunch.report.domain.ModerationActionType
 import java.time.Instant
 
 /** A reported bundle as it is now. The images are the keys of the stored files. */
@@ -65,7 +66,16 @@ data class SnapshotMember(
 
 /** What was stored when a report was accepted. [content] is the JSON text of the stored values. */
 data class StoredSnapshot(
+    val targetBunchId: Long?,
     val targetBunchName: String?,
     val content: String,
     val members: List<SnapshotMember>
+)
+
+/** A bundle, comment or reply that an administrator hid or deleted, as the count of a bunch or a writer has it. */
+data class CountedContentRow(
+    val targetId: Long,
+    val action: ModerationActionType,
+    val memo: String?,
+    val processedAt: Instant
 )

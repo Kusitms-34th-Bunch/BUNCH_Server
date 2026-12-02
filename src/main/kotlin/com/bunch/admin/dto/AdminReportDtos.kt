@@ -48,7 +48,13 @@ data class AdminReportDetailResponse(
     val actions: List<ModerationEntry>,
     val bundle: AdminBundleTarget? = null,
     val comment: AdminCommentTarget? = null,
-    val bunch: AdminBunchTarget? = null
+    val bunch: AdminBunchTarget? = null,
+    // How many times the bunch (of a bundle or a bunch) or the writer (of a comment) was suspended (9.3.17). Null when
+    // it is not shown: they are suspended now, or the report was closed by itself.
+    val suspensionCount: Int? = null,
+    // What was handled of the bunch (of a bundle) or the writer (of a comment), once it reached the limit (9.3.15,
+    // 9.3.16).
+    val accumulation: AdminAccumulation? = null
 )
 
 data class AdminBundleTarget(
@@ -118,4 +124,24 @@ data class AdminSuspension(
 /** How many more reports a suspension would close, for the dialog that asks to be sure (9.3.18). */
 data class AdminSuspensionPreviewResponse(
     val bulkCount: Int
+)
+
+/** The count of what was handled of a bunch or a writer, which is shown when it reaches [threshold] (9.3.14). */
+data class AdminAccumulation(
+    val count: Int,
+    val threshold: Int,
+    // The latest ones, at most three, and how many more there are.
+    val recent: List<AdminAccumulationEntry>,
+    val moreCount: Int
+)
+
+data class AdminAccumulationEntry(
+    val processedAt: Instant,
+    // BUNDLE, COMMENT or REPLY. A bundle has a [title], a comment or reply a [text].
+    val type: ReportTargetType,
+    val title: String?,
+    val text: String?,
+    // HIDE or DELETE.
+    val action: ModerationActionType,
+    val memo: String?
 )

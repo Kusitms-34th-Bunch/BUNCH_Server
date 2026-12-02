@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional
 class AdminReportDetailService(
     private val reports: ReportQueryRepository,
     private val targets: AdminReportTargetReader,
+    private val accumulation: AdminAccumulationReader,
     private val moderation: ModerationRepository
 ) {
     /**
@@ -28,6 +29,7 @@ class AdminReportDetailService(
         val key = key(reportNo)
         val state = reports.findTarget(key) ?: notFound()
         val summary = state.summary
+        val shown = accumulation.read(key, summary)
         val response = AdminReportDetailResponse(
             reportNo = summary.reportNo,
             type = summary.type,
@@ -37,7 +39,9 @@ class AdminReportDetailService(
             unhandledCount = state.unhandledCount,
             deleted = summary.deleted,
             latestReport = reports.findReports(key, null).first(),
-            actions = moderation.findHistory(key.kind, key.targetId)
+            actions = moderation.findHistory(key.kind, key.targetId),
+            suspensionCount = shown.suspensionCount,
+            accumulation = shown.accumulation
         )
 
         return when (summary.type) {
