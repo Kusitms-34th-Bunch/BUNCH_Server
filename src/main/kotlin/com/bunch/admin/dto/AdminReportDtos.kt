@@ -67,7 +67,9 @@ data class AdminBundleTarget(
 data class AdminCommentTarget(
     val bundle: AdminBundleLine,
     val comments: List<AdminComment>,
-    val otherReplyCount: Int?
+    val otherReplyCount: Int?,
+    // The suspension the writer of the reported comment is under.
+    val authorSuspension: AdminSuspension?
 )
 
 data class AdminBundleLine(
