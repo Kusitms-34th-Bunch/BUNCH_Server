@@ -4,6 +4,7 @@ import com.bunch.bundle.dto.BundleActor
 import com.bunch.global.redis.RefreshTokenRepository
 import com.bunch.global.security.JwtSessionDetails
 import com.bunch.global.security.TokenProvider
+import com.bunch.member.service.MemberSuspensionGuard
 import org.springframework.http.HttpHeaders
 import org.springframework.messaging.Message
 import org.springframework.messaging.MessageChannel
@@ -19,7 +20,8 @@ import org.springframework.stereotype.Component
 class BundleRealtimeAuthInterceptor(
     private val tokenProvider: TokenProvider,
     private val sessions: RefreshTokenRepository,
-    private val registry: BundleRealtimeSessionRegistry
+    private val registry: BundleRealtimeSessionRegistry,
+    private val suspensions: MemberSuspensionGuard
 ) : ChannelInterceptor {
     override fun preSend(message: Message<*>, channel: MessageChannel): Message<*>? {
         val accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor::class.java)
@@ -53,12 +55,7 @@ class BundleRealtimeAuthInterceptor(
         }
         val authSessionId = (authentication.details as? JwtSessionDetails)?.sessionId ?: return null
         val memberId = authentication.principal.toString().toLongOrNull()?.takeIf { it > 0 } ?: return null
-        val active = try {
-            sessions.isActive(authSessionId, memberId)
-        } catch (_: RuntimeException) {
-            false
-        }
-        if (!active || !registry.bind(connectionId, BundleActor(memberId, authSessionId))) {
+        if (!usable(authSessionId, memberId) || !registry.bind(connectionId, BundleActor(memberId, authSessionId))) {
             return null
         }
         accessor.user = authentication
@@ -79,15 +76,20 @@ class BundleRealtimeAuthInterceptor(
         val memberId = authentication.principal.toString().toLongOrNull() ?: return null
         val authSessionId = (authentication.details as? JwtSessionDetails)?.sessionId ?: return null
         if (memberId != identity.memberId || authSessionId != identity.sessionId) return null
-        val active = try {
-            sessions.isActive(identity.sessionId, identity.memberId)
-        } catch (_: RuntimeException) {
-            false
-        }
-        if (!active) {
+        if (!usable(identity.sessionId, identity.memberId)) {
             registry.remove(connectionId)
             return null
         }
         return message
+    }
+
+    // The session is still there and the member is not suspended (admin 9.3.19). Unknown counts as no.
+    private fun usable(
+        sessionId: String,
+        memberId: Long
+    ): Boolean = try {
+        sessions.isActive(sessionId, memberId) && suspensions.active(memberId) == null
+    } catch (_: RuntimeException) {
+        false
     }
 }
