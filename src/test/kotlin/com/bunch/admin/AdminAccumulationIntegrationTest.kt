@@ -166,6 +166,19 @@ class AdminAccumulationIntegrationTest : BunchIntegrationSupport() {
         assertThat(entries.map { it["type"].asText() }).containsExactly("COMMENT", "REPLY", "COMMENT")
         assertThat(entries.map { it["text"].asText() }).containsExactly("세 번째", "답글이에요", "첫 댓글")
         assertThat(shown["suspensionCount"].asInt()).isZero()
+        assertThat(shown["accumulation"]["selfDeletedCount"].asInt()).isZero()
+
+        // A reported comment the writer deleted is told of beside the count, which it is not part of.
+        jdbc.update(
+            "INSERT INTO moderation_actions (action, target_kind, target_id, target_member_id, created_at, " +
+                "self_deleted) VALUES ('AUTHOR_DELETED', 'COMMENT', ?, ?, ?, TRUE)",
+            Long.MAX_VALUE,
+            writer,
+            daysAgo(1)
+        )
+        val after = detail(numbers[2])["accumulation"]
+        assertThat(after["count"].asInt()).isEqualTo(3)
+        assertThat(after["selfDeletedCount"].asInt()).isEqualTo(1)
 
         // A writer who withdrew has none, and a writer who is suspended now has none shown.
         jdbc.update("UPDATE members SET account_status = 'WITHDRAWN' WHERE id = ?", writer)
@@ -194,6 +207,59 @@ class AdminAccumulationIntegrationTest : BunchIntegrationSupport() {
         val closed = detail(scene.report(2))
         assertThat(closed["accumulation"].isNull).isTrue()
         assertThat(closed["suspensionCount"].isNull).isTrue()
+    }
+
+    @Test
+    fun `a bundle report tells its bunch and what the bunch deleted by itself after a report`() {
+        val scene = scene()
+        listOf(0, 1, 2).forEach { act(scene.report(it), "HIDE", null) }
+        val number = scene.report(0)
+
+        assertThat(detail(number)["bundle"]["bunchId"].asLong()).isEqualTo(scene.bunch)
+        assertThat(detail(number)["accumulation"]["selfDeletedCount"].asInt()).isZero()
+
+        selfDeleted(scene.bundles[3], daysAgo = 1)
+        // What was deleted before the range of the count is left out of both.
+        selfDeleted(scene.bundles[4], daysAgo = 100)
+
+        val shown = detail(number)["accumulation"]
+        assertThat(shown["count"].asInt()).isEqualTo(3)
+        assertThat(shown["selfDeletedCount"].asInt()).isEqualTo(1)
+    }
+
+    @Test
+    fun `the reports of a bunch that was never suspended are read with the head of the list`() {
+        val scene = scene()
+        act(scene.report(0), "HIDE", null)
+
+        val read = adminGet("/api/v1/admin/bunches/${scene.bunch}/reports").andExpect(status().isOk)
+        val data = mapper.readTree(read.andReturn().response.getContentAsString(Charsets.UTF_8))["data"]
+
+        assertThat(data["items"]).isNotEmpty()
+        assertThat(data["bunch"]["bunchId"].asLong()).isEqualTo(scene.bunch)
+        assertThat(data["bunch"]["name"].asText()).isNotBlank()
+        assertThat(data["bunch"]["status"].asText()).isEqualTo("NORMAL")
+        assertThat(data["bunch"]["deleted"].asBoolean()).isFalse()
+        assertThat(data["bunch"]["memberCount"].asInt()).isEqualTo(1)
+        // The detail of it is still only for those that were suspended, and a bunch nothing is known of is not found.
+        adminGet("/api/v1/admin/bunches/${scene.bunch}").andExpect(status().isNotFound)
+        adminGet("/api/v1/admin/bunches/${Long.MAX_VALUE}/reports").andExpect(status().isNotFound)
+    }
+
+    private fun adminGet(path: String): ResultActions =
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, bearer()))
+
+    // A reported bundle its bunch deleted, as the system notes it [daysAgo] days ago.
+    private fun selfDeleted(
+        bundleId: Long,
+        daysAgo: Int
+    ) {
+        jdbc.update(
+            "INSERT INTO moderation_actions (action, target_kind, target_id, created_at, self_deleted) " +
+                "VALUES ('AUTHOR_DELETED', 'BUNDLE', ?, ?, TRUE)",
+            bundleId,
+            daysAgo(daysAgo)
+        )
     }
 
     private fun scene(): Scene {

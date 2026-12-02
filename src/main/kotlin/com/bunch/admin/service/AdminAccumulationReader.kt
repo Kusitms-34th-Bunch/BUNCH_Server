@@ -7,6 +7,8 @@ import com.bunch.report.domain.BunchSuspensionRepository
 import com.bunch.report.domain.MemberSuspensionRepository
 import com.bunch.report.domain.ModerationActionType
 import com.bunch.report.domain.ModerationRepository
+import com.bunch.report.domain.ReceivedReportRepository
+import com.bunch.report.domain.ReportOwner
 import com.bunch.report.domain.ReportTargetRepository
 import com.bunch.report.domain.ReportTargetType
 import com.bunch.report.dto.CountedContentRow
@@ -29,6 +31,7 @@ class AdminAccumulationReader(
     private val suspensions: BunchSuspensionRepository,
     private val memberSuspensions: MemberSuspensionRepository,
     private val moderation: ModerationRepository,
+    private val received: ReceivedReportRepository,
     private val clock: Clock
 ) {
     /** What is shown; both are null when nothing is, because they are suspended now or the report closed by itself. */
@@ -72,7 +75,10 @@ class AdminAccumulationReader(
         if (!counted) return Shown(times, null)
 
         val since = since(now, accumulation.findLastBunchSuspensionEnd(bunchId, now))
-        return Shown(times, shown(accumulation.findBundlesOfBunch(bunchId, since), ReportTargetType.BUNDLE))
+        val counted = shown(accumulation.findBundlesOfBunch(bunchId, since), ReportTargetType.BUNDLE) {
+            received.countSelfDeleted(ReportOwner.BUNCH, bunchId, since, now)
+        }
+        return Shown(times, counted)
     }
 
     private fun writer(
@@ -85,7 +91,10 @@ class AdminAccumulationReader(
         }
         val times = accumulation.countMemberSuspensions(memberId)
         val since = since(now, accumulation.findLastMemberSuspensionEnd(memberId, now))
-        return Shown(times, shown(accumulation.findCommentsOfMember(memberId, since), ReportTargetType.COMMENT))
+        val counted = shown(accumulation.findCommentsOfMember(memberId, since), ReportTargetType.COMMENT) {
+            received.countSelfDeleted(ReportOwner.MEMBER, memberId, since, now)
+        }
+        return Shown(times, counted)
     }
 
     // The count starts again when a suspension ends (9.3.14 logic 4), and looks back 90 days as the screen says.
@@ -99,7 +108,8 @@ class AdminAccumulationReader(
 
     private fun shown(
         rows: List<CountedContentRow>,
-        type: ReportTargetType
+        type: ReportTargetType,
+        selfDeleted: () -> Long
     ): AdminAccumulation? {
         if (rows.size < THRESHOLD) return null
 
@@ -107,7 +117,8 @@ class AdminAccumulationReader(
             count = rows.size,
             threshold = THRESHOLD,
             recent = rows.take(RECENT).map { entry(it, type) },
-            moreCount = rows.size - minOf(rows.size, RECENT)
+            moreCount = rows.size - minOf(rows.size, RECENT),
+            selfDeletedCount = selfDeleted()
         )
     }
 
