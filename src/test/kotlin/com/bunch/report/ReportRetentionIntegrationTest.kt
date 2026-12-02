@@ -142,6 +142,39 @@ class ReportRetentionIntegrationTest : BunchIntegrationSupport() {
         assertThat(ids("member_suspensions", "member_id")).containsExactlyInAnyOrder(kept, forGood)
     }
 
+    @Test
+    fun `a suspension for good of a member who withdrew goes a year after the withdrawal was seen`() {
+        val withdrawn = member()
+        val stays = member()
+        suspension("member_suspensions", "member_id", withdrawn, startedDaysAgo = 700, endsDaysAgo = null)
+        suspension("member_suspensions", "member_id", stays, startedDaysAgo = 700, endsDaysAgo = null)
+        jdbc.update("UPDATE members SET account_status = 'WITHDRAWN' WHERE id = ?", withdrawn)
+
+        // The withdrawal is noted the first time it is seen, and the suspension is kept for a year from then.
+        purger.purge()
+
+        assertThat(ids("member_suspensions", "member_id")).containsExactlyInAnyOrder(withdrawn, stays)
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT withdrawn_seen_at IS NOT NULL FROM member_suspensions WHERE member_id = ?",
+                Boolean::class.java,
+                withdrawn
+            )
+        ).isTrue()
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT withdrawn_seen_at IS NULL FROM member_suspensions WHERE member_id = ?",
+                Boolean::class.java,
+                stays
+            )
+        ).isTrue()
+
+        jdbc.update("UPDATE member_suspensions SET withdrawn_seen_at = ? WHERE member_id = ?", at(366), withdrawn)
+        purger.purge()
+
+        assertThat(ids("member_suspensions", "member_id")).containsExactly(stays)
+    }
+
     private fun scene(): Scene {
         val owner = member()
         val target = publicBunch(owner)

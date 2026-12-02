@@ -105,17 +105,41 @@ class AdminMemberSuspensionIntegrationTest : BunchIntegrationSupport() {
     }
 
     @Test
-    fun `suspending a writer who is suspended already begins it again from now`() {
+    fun `a writer who is suspended already is not suspended again until it is released`() {
         val scene = scene()
         act(reportNo(scene.first), "SUSPEND", null, "DAYS_7").andExpect(status().isOk)
         contentReports.comment(scene.reporter2, scene.bundle, scene.first, reason(BunchReportReason.HARASSMENT))
 
+        // Also one for good cannot take the place of it (9.3.20 logic 2).
+        act(reportNo(scene.first), "SUSPEND", null, "PERMANENT").expectError(ErrorCode.REPORT_STATE_CONFLICT)
+
+        assertThat(count("member_suspensions")).isEqualTo(1)
+        assertThat(statusOf(scene.first)).containsExactly("ACTIONED", "RECEIVED")
+        release(scene.writer).andExpect(status().isOk)
         act(reportNo(scene.first), "SUSPEND", null, "PERMANENT").andExpect(status().isOk)
 
         assertThat(count("member_suspensions")).isEqualTo(2)
         val open = jdbc.queryForMap("SELECT * FROM member_suspensions WHERE released_at IS NULL")
         assertThat(open["period"]).isEqualTo("PERMANENT")
         assertThat(open["ends_at"]).isNull()
+    }
+
+    @Test
+    fun `a writer whose suspension is over by its time can be suspended again`() {
+        val scene = scene()
+        act(reportNo(scene.first), "SUSPEND", null, "DAYS_7").andExpect(status().isOk)
+        jdbc.update("UPDATE member_suspensions SET ends_at = now() - interval '1 minute'")
+        contentReports.comment(scene.reporter2, scene.bundle, scene.first, reason(BunchReportReason.HARASSMENT))
+
+        act(reportNo(scene.first), "SUSPEND", null, "DAYS_30").andExpect(status().isOk)
+
+        assertThat(count("member_suspensions")).isEqualTo(2)
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT period FROM member_suspensions WHERE released_at IS NULL",
+                String::class.java
+            )
+        ).isEqualTo("DAYS_30")
     }
 
     @Test
