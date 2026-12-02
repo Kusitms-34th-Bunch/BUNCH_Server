@@ -3,6 +3,7 @@ package com.bunch.admin.dto
 import com.bunch.feed.domain.SpotSaveMode
 import com.bunch.feed.domain.SpotStatus
 import com.bunch.place.domain.PlaceDetails
+import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 
@@ -44,7 +45,30 @@ data class AdminSpotResponse(
     val createdAt: Instant,
     val updatedAt: Instant,
     /** What was edited, the latest first (admin specification 9.4.13). A draft has none. */
-    val changes: List<AdminSpotChange>
+    val changes: List<AdminSpotChange>,
+    /** Null for a draft and for a spot that is still to come. */
+    val performance: AdminSpotPerformance?
+)
+
+/**
+ * The performance of a spot (admin specification 9.4.13) as it was worked out at [aggregatedAt]. The rates are
+ * percentages of the impressions and are null without one. A spot made before periods has no days.
+ */
+data class AdminSpotPerformance(
+    val startDate: LocalDate?,
+    /** The last day that is counted: today, or the day it ended or was stopped. */
+    val lastDate: LocalDate?,
+    val elapsedDays: Long?,
+    val impressions: Long,
+    val dailyAverageImpressions: Long?,
+    val kokBunches: Long,
+    val kokRate: BigDecimal?,
+    val clicks: Long,
+    val clickRate: BigDecimal?,
+    val hiddenBunches: Long,
+    val hiddenRate: BigDecimal?,
+    /** Null until the numbers of the spot were worked out for the first time. */
+    val aggregatedAt: Instant?
 )
 
 /** The kind of a line of the history. Only an edit is written down (admin specification 9.4.13). */
@@ -69,7 +93,10 @@ data class AdminSpotListItem(
     val startDate: LocalDate?,
     val endDate: LocalDate?,
     /** When it was registered; for a draft, when it was first saved. */
-    val createdAt: Instant
+    val createdAt: Instant,
+    /** The bunches that kok-ed its place and that hid it; null for a draft and for a spot still to come. */
+    val kokBunches: Long?,
+    val hiddenBunches: Long?
 )
 
 /** The number of spots behind each tab, whatever is searched for (admin specification 9.4.2). */
