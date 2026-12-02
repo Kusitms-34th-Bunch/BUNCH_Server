@@ -3,6 +3,7 @@ package com.bunch.bunch.service
 import com.bunch.global.image.ImageUrls
 import com.bunch.bunch.domain.BunchListRepository
 import com.bunch.bunch.dto.BunchCardResponse
+import com.bunch.bunch.dto.BunchSuspensionNotice
 import com.bunch.bunch.dto.MyBunchItem
 import com.bunch.bunch.dto.MyBunchesResponse
 import com.bunch.bunch.dto.toHomeMembershipResponse
@@ -23,6 +24,7 @@ class BunchListService(
     private val memberships: BunchListRepository,
     private val notices: BunchAccessNoticeService,
     private val notifications: NotificationRepository,
+    private val suspensions: BunchSuspensionGuard,
     private val clock: Clock
 ) {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -49,7 +51,8 @@ class BunchListService(
                         membership.bunch.id,
                         cutoff
                     ),
-                    lastUsedAt = membership.lastUsedAt
+                    lastUsedAt = membership.lastUsedAt,
+                    suspension = suspensions.active(membership.bunch.id)?.let(BunchSuspensionNotice::from)
                 )
             },
             unavailableBunches = unavailable

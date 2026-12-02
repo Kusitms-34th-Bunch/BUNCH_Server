@@ -1,5 +1,6 @@
 package com.bunch.bundle.service
 
+import com.bunch.bunch.service.BunchSuspensionGuard
 import com.bunch.bundle.domain.BundleActivityType
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.springframework.messaging.Message
@@ -14,6 +15,7 @@ import java.util.Locale
 class BundleRealtimeAuthorizationInterceptor(
     private val access: BundleAccessService,
     private val registry: BundleRealtimeSessionRegistry,
+    private val suspensions: BunchSuspensionGuard,
     private val mapper: ObjectMapper
 ) : ChannelInterceptor {
     override fun preSend(message: Message<*>, channel: MessageChannel): Message<*>? {
@@ -56,6 +58,7 @@ class BundleRealtimeAuthorizationInterceptor(
         }
 
         val parsed = BundleRealtimeDestinations.parseTopic(destination) ?: return null
+        if (suspensions.active(parsed.bunchId) != null) return null
         val bundle = access.read(memberId, parsed.bunchId, parsed.bundleId)
         if (!registry.addSubscription(
                 connectionId,
@@ -83,6 +86,7 @@ class BundleRealtimeAuthorizationInterceptor(
 
     private fun send(message: Message<*>, accessor: StompHeaderAccessor, memberId: Long): Message<*>? {
         val parsed = BundleRealtimeDestinations.parseCommand(accessor.destination) ?: return null
+        if (suspensions.active(parsed.bunchId) != null) return null
         val bundle = access.read(memberId, parsed.bunchId, parsed.bundleId)
         // Reject unauthorized commands before dispatch to preserve silent frame dropping.
         if (parsed.command == BundleRealtimeCommand.PRESENCE) {

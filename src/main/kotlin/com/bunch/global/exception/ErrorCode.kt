@@ -43,6 +43,7 @@ enum class ErrorCode(
     CURRENT_BUNCH_REQUIRED("BUNCH_010", "error.current_bunch_required", 409),
     BUNCH_REPORT_LIMIT_EXCEEDED("BUNCH_011", "error.bunch_report_limit_exceeded", 409),
     BUNCH_SUSPENDED("BUNCH_012", "error.bunch_suspended", 403),
+    BUNCH_PROFILE_SUSPENDED("BUNCH_013", "error.bunch_profile_suspended", 409),
     FEED_CURSOR_CONTEXT_CHANGED("FEED_001", "error.feed_cursor_context_changed", 409),
     INVALID_INVITATION("INVITE_001", "error.invalid_invitation", 404),
     IDEMPOTENCY_CONFLICT("REQUEST_001", "error.idempotency_conflict", 409),
