@@ -1,6 +1,7 @@
 package com.bunch.feed.domain
 
 import com.bunch.feed.dto.RegisteredSpotRow
+import com.bunch.feed.dto.SpotChangeRow
 import com.bunch.feed.dto.SpotContent
 import com.bunch.feed.dto.SpotDraftRow
 import com.bunch.feed.dto.SpotPhoto
@@ -138,6 +139,25 @@ class SpotRepository(
                 .addValue("now", Timestamp.from(now))
         )
     }
+
+    /** Stops a spot at [now]. It is not shown again. */
+    fun stop(
+        id: Long,
+        now: Instant
+    ) {
+        jdbc.update(
+            """UPDATE feed_advertisements SET active = FALSE, stopped_at = :now, updated_at = :now
+                WHERE id = :id""",
+            MapSqlParameterSource("id", id).addValue("now", Timestamp.from(now))
+        )
+    }
+
+    /** What was changed in a spot, the latest first. */
+    fun findChanges(spotId: Long): List<SpotChangeRow> = jdbc.query(
+        """SELECT content, changed_at FROM spot_changes WHERE spot_id = :spotId
+            ORDER BY changed_at DESC, id DESC""",
+        MapSqlParameterSource("spotId", spotId)
+    ) { row, _ -> SpotChangeRow(row.getTimestamp("changed_at").toInstant(), row.getString("content")) }
 
     private fun contentParameters(
         id: Long,

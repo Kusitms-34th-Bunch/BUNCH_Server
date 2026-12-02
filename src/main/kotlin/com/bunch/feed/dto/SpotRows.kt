@@ -1,5 +1,6 @@
 package com.bunch.feed.dto
 
+import com.bunch.feed.domain.SpotStatus
 import com.bunch.place.domain.PlaceDetails
 import java.time.Instant
 import java.time.LocalDate
@@ -29,6 +30,25 @@ data class SpotDraftRow(
     val photo: SpotPhoto?,
     val createdAt: Instant,
     val updatedAt: Instant
+)
+
+/** A spot as the list shows it. */
+data class SpotListRow(
+    val id: Long,
+    val status: SpotStatus,
+    val name: String?,
+    val introduction: String?,
+    val locationGuide: String?,
+    val photoKey: String?,
+    val photoUrl: String?,
+    val startDate: LocalDate?,
+    val endDate: LocalDate?,
+    val createdAt: Instant
+)
+
+data class SpotChangeRow(
+    val changedAt: Instant,
+    val content: String
 )
 
 data class RegisteredSpotRow(
