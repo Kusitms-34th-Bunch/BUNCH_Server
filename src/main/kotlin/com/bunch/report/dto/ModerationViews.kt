@@ -15,8 +15,8 @@ data class ModerationEntry(
     val createdAt: Instant
 )
 
-/** A suspension of a bunch as it is now. [endsAt] is null for one for good. */
-data class BunchSuspensionRow(
+/** A suspension of a bunch or a member as it is now. [endsAt] is null for one for good. */
+data class SuspensionRow(
     val period: SuspensionPeriod,
     val startedAt: Instant,
     val endsAt: Instant?

@@ -11,7 +11,8 @@ import java.time.ZoneOffset
 
 /**
  * Destroys report records a year after they were handled: the reports, what was stored of their targets and the
- * history of what was done. A report that is not handled yet is kept however old it is.
+ * history of what was done, and the suspensions of bunches and members. A report that is not handled yet, and a
+ * suspension that has not ended, are kept however old they are.
  */
 @Component
 class ReportRetentionPurger(
@@ -44,8 +45,15 @@ class ReportRetentionPurger(
                 retention.deleteProfileReportsHandledBefore(cutoff)
             // After the reports, so the history of a target that has just lost its last one goes too.
             val actions = retention.deleteActionsWithoutReportsBefore(cutoff)
-            if (reports > 0 || actions > 0) {
-                logger.info("Old report records removed: reports={}, actions={}", reports, actions)
+            val suspensions = retention.deleteBunchSuspensionsEndedBefore(cutoff) +
+                retention.deleteMemberSuspensionsEndedBefore(cutoff)
+            if (reports > 0 || actions > 0 || suspensions > 0) {
+                logger.info(
+                    "Old report records removed: reports={}, actions={}, suspensions={}",
+                    reports,
+                    actions,
+                    suspensions
+                )
             }
         }
     }

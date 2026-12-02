@@ -26,9 +26,34 @@ class ReportRetentionRepository(
     /** The history, made before the given time, of targets that have no report left. */
     fun deleteActionsWithoutReportsBefore(cutoff: Instant): Int = jdbc.update(ACTIONS, parameters(cutoff))
 
+    /** The suspensions of bunches whose last suspension ended before the given time. */
+    fun deleteBunchSuspensionsEndedBefore(cutoff: Instant): Int =
+        jdbc.update(suspensionsOf("bunch_suspensions", "bunch_id"), parameters(cutoff))
+
+    /** The suspensions of members whose last suspension ended before the given time. */
+    fun deleteMemberSuspensionsEndedBefore(cutoff: Instant): Int =
+        jdbc.update(suspensionsOf("member_suspensions", "member_id"), parameters(cutoff))
+
     private fun parameters(cutoff: Instant) = MapSqlParameterSource("cutoff", Timestamp.from(cutoff))
 
     private companion object {
+        // A suspension ends when it is released, or when its time is up. One that has no end yet is not over, and a
+        // bunch or member whose last suspension ended a year ago loses all of them (the history is kept for a year
+        // after the last release).
+        fun suspensionsOf(
+            table: String,
+            owner: String
+        ) = """
+            DELETE FROM $table s
+            WHERE NOT EXISTS (
+                SELECT 1 FROM $table o
+                WHERE o.$owner = s.$owner AND (
+                    (o.released_at IS NULL AND (o.ends_at IS NULL OR o.ends_at >= :cutoff))
+                    OR (o.released_at IS NOT NULL
+                        AND least(o.released_at, coalesce(o.ends_at, o.released_at)) >= :cutoff)
+                )
+            )"""
+
         const val CONTENT_REPORTS = """
             DELETE FROM social_content_reports r
             WHERE r.status IN ('ACTIONED', 'DISMISSED') AND r.reviewed_at < :cutoff

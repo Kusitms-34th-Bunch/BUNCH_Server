@@ -119,6 +119,34 @@ class ModerationRepository(
         jdbc.update(CLOSE_BUNCH_PROFILE, parameters)
     }
 
+    /**
+     * How many reports that are not handled yet a suspension of the member closes besides those of the comment it is
+     * asked for on (9.3.19 logic 2): the reports of the other comments and replies the member wrote.
+     */
+    fun countMemberScopeReports(
+        memberId: Long,
+        commentId: Long
+    ): Int = jdbc.queryForObject(
+        """SELECT count(*) FROM social_content_reports r
+            WHERE r.status IN ('RECEIVED', 'REVIEWING') AND $WRITTEN_BY_MEMBER AND r.target_id <> :commentId""",
+        MapSqlParameterSource("memberId", memberId).addValue("commentId", commentId),
+        Int::class.java
+    )!!
+
+    /**
+     * Closes the reports that are not handled yet of the comments and replies the member wrote, and notes it once for
+     * each of them (9.3.19 logic 2 and 3).
+     */
+    fun closeMemberScopeReports(
+        memberId: Long,
+        now: Instant
+    ) {
+        jdbc.update(
+            CLOSE_MEMBER_CONTENT,
+            MapSqlParameterSource("memberId", memberId).addValue("now", Timestamp.from(now))
+        )
+    }
+
     fun record(
         action: ModerationActionType,
         kind: String,
@@ -208,6 +236,22 @@ class ModerationRepository(
             SELECT 'SUSPEND_BULK', 'BUNCH', :bunchId,
                 (SELECT reason FROM closed ORDER BY created_at DESC, id DESC LIMIT 1), :now
             WHERE EXISTS (SELECT 1 FROM closed)"""
+
+        // The reports of comments and replies a member wrote; `r` is a report of a bundle or comment.
+        const val WRITTEN_BY_MEMBER = """(r.target_kind = 'COMMENT' AND EXISTS (
+                SELECT 1 FROM social_comments c WHERE c.id = r.target_id AND c.author_member_id = :memberId))"""
+
+        const val CLOSE_MEMBER_CONTENT = """
+            WITH closed AS (
+                UPDATE social_content_reports r SET status = 'ACTIONED', reviewed_at = :now
+                WHERE r.status IN ('RECEIVED', 'REVIEWING') AND $WRITTEN_BY_MEMBER
+                RETURNING r.id, r.target_id, r.reason, r.created_at
+            )
+            INSERT INTO moderation_actions (action, target_kind, target_id, target_member_id, reason, created_at)
+            SELECT DISTINCT ON (closed.target_id)
+                'SUSPEND_BULK', 'COMMENT', closed.target_id, :memberId, closed.reason, :now
+            FROM closed
+            ORDER BY closed.target_id, closed.created_at DESC, closed.id DESC"""
 
         const val START_CONTENT_REVIEW = """
             UPDATE social_content_reports SET status = 'REVIEWING'
