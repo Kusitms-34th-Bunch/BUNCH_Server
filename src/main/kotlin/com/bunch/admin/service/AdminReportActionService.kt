@@ -65,7 +65,7 @@ class AdminReportActionService(
 
         val now = clock.instant().truncatedTo(ChronoUnit.MICROS)
         val status = if (action == ModerationActionType.DISMISS) ReportStatus.DISMISSED else ReportStatus.ACTIONED
-        if (action == ModerationActionType.SUSPEND && target.kind == COMMENT) requireActiveWriter(target)
+        if (action == ModerationActionType.SUSPEND) requireSuspendable(target, now)
         val latest = target.close(status, now) ?: fail(ErrorCode.REPORT_STATE_CONFLICT)
         // What hides, deletes or suspends is noted with the reason reported most (9.3.14 logic 5); a dismissal is not
         // told of.
@@ -148,6 +148,21 @@ class AdminReportActionService(
         suspensions.suspend(bunchId, period, now, reason, memo, adminId)
         moderation.closeBunchScopeReports(bunchId, now)
         if (target.kind == BUNDLE) target.delete()
+    }
+
+    // A bunch or member that is suspended already, for good too, is not suspended again: to change the period the
+    // suspension is released first (9.3.20 logic 2). One whose time is up is not suspended any more.
+    private fun requireSuspendable(
+        target: Target,
+        now: Instant
+    ) {
+        val suspended = if (target.kind == COMMENT) {
+            requireActiveWriter(target)
+            memberSuspensions.findActive(requireNotNull(target.memberId), now)
+        } else {
+            suspensions.findActive(requireNotNull(target.bunchId), now)
+        }
+        if (suspended != null) fail(ErrorCode.REPORT_STATE_CONFLICT)
     }
 
     // The writer is not locked: a withdrawal locks the member before the bunches, and a report is locked the other way.
