@@ -270,10 +270,16 @@ class ModerationRepository(
                         WHERE c.id = r.target_id AND c.deleted_at IS NULL)))
                 RETURNING r.id, r.target_kind, r.target_id, r.reason, r.created_at
             )
-            INSERT INTO moderation_actions (action, target_kind, target_id, target_member_id, reason, created_at)
+            INSERT INTO moderation_actions (action, target_kind, target_id, target_member_id, reason, created_at,
+                self_deleted)
             SELECT DISTINCT ON (closed.target_kind, closed.target_id)
                 CASE WHEN writer.account_status = 'WITHDRAWN' THEN 'AUTHOR_WITHDRAWN' ELSE 'AUTHOR_DELETED' END,
-                closed.target_kind, closed.target_id, m.member_id, closed.reason, :now
+                closed.target_kind, closed.target_id, m.member_id, closed.reason, :now,
+                CASE closed.target_kind
+                    WHEN 'BUNDLE' THEN EXISTS (SELECT 1 FROM bunches b WHERE b.id = s.target_bunch_id)
+                    ELSE coalesce(writer.account_status <> 'WITHDRAWN', FALSE) AND EXISTS (
+                        SELECT 1 FROM social_comments c WHERE c.id = closed.target_id)
+                END
             FROM closed
             LEFT JOIN report_snapshots s ON s.content_report_id = closed.id
             LEFT JOIN report_snapshot_members m ON m.snapshot_id = s.id AND m.role = 'AUTHOR'

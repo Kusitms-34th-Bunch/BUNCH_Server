@@ -36,6 +36,7 @@ class AdminReportActionService(
     private val moderation: ModerationRepository,
     private val suspensions: BunchSuspensionRepository,
     private val memberSuspensions: MemberSuspensionRepository,
+    private val accumulation: AdminAccumulationReader,
     private val comments: SocialCommentRepository,
     private val commentService: SocialCommentService,
     private val bundles: BundleRepository,
@@ -145,7 +146,8 @@ class AdminReportActionService(
             return
         }
         val bunchId = requireNotNull(target.bunchId)
-        suspensions.suspend(bunchId, period, now, reason, memo, adminId)
+        val counted = accumulation.countedBundles(bunchId, now)
+        suspensions.suspend(bunchId, period, now, reason, memo, adminId, counted)
         moderation.closeBunchScopeReports(bunchId, now)
         if (target.kind == BUNDLE) target.delete()
     }

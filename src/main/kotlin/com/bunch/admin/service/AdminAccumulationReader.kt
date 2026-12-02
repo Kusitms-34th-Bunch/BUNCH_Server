@@ -53,6 +53,15 @@ class AdminAccumulationReader(
         }
     }
 
+    /** How many bundles of a bunch are counted at [now], which a suspension of it keeps (9.2.8 logic 2). */
+    fun countedBundles(
+        bunchId: Long,
+        now: Instant
+    ): Int {
+        val since = since(now, accumulation.findLastBunchSuspensionEnd(bunchId, now))
+        return accumulation.findBundlesOfBunch(bunchId, since).size
+    }
+
     private fun bunch(
         bunchId: Long,
         now: Instant,

@@ -36,7 +36,8 @@ class BunchSuspensionRepository(
         startedAt: Instant,
         reason: BunchReportReason?,
         memo: String?,
-        adminId: Long
+        adminId: Long,
+        countedBundles: Int
     ) {
         val parameters = MapSqlParameterSource("bunchId", bunchId)
             .addValue("period", period.name)
@@ -45,13 +46,15 @@ class BunchSuspensionRepository(
             .addValue("reason", reason?.name)
             .addValue("memo", memo)
             .addValue("adminId", adminId)
+            .addValue("countedBundles", countedBundles)
         jdbc.update(
             "UPDATE bunch_suspensions SET released_at = :startedAt WHERE bunch_id = :bunchId AND released_at IS NULL",
             parameters
         )
         jdbc.update(
-            """INSERT INTO bunch_suspensions (bunch_id, period, started_at, ends_at, reason, memo, admin_id)
-                VALUES (:bunchId, :period, :startedAt, :endsAt, :reason, :memo, :adminId)""",
+            """INSERT INTO bunch_suspensions
+                    (bunch_id, period, started_at, ends_at, reason, memo, admin_id, counted_bundles)
+                VALUES (:bunchId, :period, :startedAt, :endsAt, :reason, :memo, :adminId, :countedBundles)""",
             parameters
         )
     }
