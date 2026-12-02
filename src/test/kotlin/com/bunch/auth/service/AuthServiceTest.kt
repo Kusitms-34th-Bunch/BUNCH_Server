@@ -9,6 +9,7 @@ import com.bunch.global.security.TokenProvider
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.member.domain.*
+import com.bunch.member.service.MemberSuspensionGuard
 import com.bunch.member.service.SocialMemberRegistry
 import com.bunch.notification.service.PushDeviceService
 import org.junit.jupiter.api.Assertions.*
@@ -33,7 +34,9 @@ class AuthServiceTest {
         override fun reserve(provider: AuthProvider, idToken: String, acceptedUntil: Instant) = consumed.add("$provider:$idToken")
     }
     private val pushDevices = mock(PushDeviceService::class.java)
-    private val service = AuthService(tokens, refresh, replay, registry, members, verifierList, pushDevices)
+    private val suspensions = mock(MemberSuspensionGuard::class.java)
+    private val service =
+        AuthService(tokens, refresh, replay, registry, members, verifierList, pushDevices, suspensions)
 
     @Test fun `all providers create independent sessions and preserve OIDC replay protection`() {
         AuthProvider.entries.forEachIndexed { index, provider ->
@@ -205,12 +208,32 @@ class AuthServiceTest {
         val sid = java.util.UUID.randomUUID().toString()
         `when`(sessions.isActive(sid, 1))
             .thenThrow(DataAccessResourceFailureException("private connection details"))
-        val auth = AuthService(issuer, sessions, replay, registry, members, verifierList, pushDevices)
+        val auth = AuthService(issuer, sessions, replay, registry, members, verifierList, pushDevices, suspensions)
 
         val exception = assertThrows(BusinessException::class.java) { auth.issueWsToken(1, sid) }
 
         assertEquals(ErrorCode.AUTH_SESSION_UNAVAILABLE, exception.errorCode)
         verifyNoInteractions(issuer, members, registry, pushDevices)
+    }
+
+    @Test
+    fun `a suspended member can neither log in nor reissue and keeps the session`() {
+        val member = Member(id = 1)
+        `when`(registry.findOrCreate(AuthProvider.GOOGLE, "subject")).thenReturn(member)
+        `when`(members.findById(1)).thenReturn(Optional.of(member))
+        val pair = tokens.generateToken(1, "ROLE_USER")
+        refresh.save(tokens.getSessionId(pair.accessToken), 1, pair.refreshToken, 100)
+        val before = refresh.values.toMap()
+        doThrow(BusinessException(ErrorCode.MEMBER_SUSPENDED)).`when`(suspensions).requireNotSuspended(1)
+
+        listOf<() -> Unit>(
+            { service.login(AuthProvider.GOOGLE, "suspended") },
+            { service.reissue(pair.refreshToken) }
+        ).forEach {
+            assertEquals(ErrorCode.MEMBER_SUSPENDED, assertThrows(BusinessException::class.java) { it() }.errorCode)
+        }
+
+        assertEquals(before, refresh.values)
     }
 
     private fun assertUnauthorized(action: () -> Unit) {

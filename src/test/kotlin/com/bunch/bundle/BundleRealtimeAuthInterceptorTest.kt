@@ -6,6 +6,8 @@ import com.bunch.bundle.service.BundleRealtimeSessionRegistry
 import com.bunch.global.redis.RefreshTokenRepository
 import com.bunch.global.security.JwtSessionDetails
 import com.bunch.global.security.TokenProvider
+import com.bunch.member.dto.MemberSuspensionNotice
+import com.bunch.member.service.MemberSuspensionGuard
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -28,8 +30,9 @@ class BundleRealtimeAuthInterceptorTest {
     private val tokens = mock(TokenProvider::class.java)
     private val sessions = mock(RefreshTokenRepository::class.java)
     private val registry = BundleRealtimeSessionRegistry()
+    private val suspensions = mock(MemberSuspensionGuard::class.java)
     private val channel = mock(MessageChannel::class.java)
-    private val interceptor = BundleRealtimeAuthInterceptor(tokens, sessions, registry)
+    private val interceptor = BundleRealtimeAuthInterceptor(tokens, sessions, registry, suspensions)
     private val authentication = UsernamePasswordAuthenticationToken(MEMBER_ID.toString(), null, emptyList()).apply {
         details = JwtSessionDetails(SESSION_ID)
     }
@@ -91,6 +94,21 @@ class BundleRealtimeAuthInterceptorTest {
         verifyNoMoreInteractions(tokens)
         verify(sessions).isActive(SESSION_ID, MEMBER_ID)
         verifyNoMoreInteractions(sessions)
+    }
+
+    @Test
+    fun `a suspended member cannot connect and a connection is dropped at its next frame`() {
+        `when`(tokens.getConnectAuthentication(WS_TOKEN)).thenReturn(authentication)
+        `when`(sessions.isActive(SESSION_ID, MEMBER_ID)).thenReturn(true)
+        val suspended = MemberSuspensionNotice("SPAM", null)
+        `when`(suspensions.active(MEMBER_ID)).thenReturn(suspended, null, suspended)
+
+        assertThat(interceptor.preSend(frame(StompCommand.CONNECT, token = WS_TOKEN), channel)).isNull()
+        assertThat(registry.identity(CONNECTION_ID)).isNull()
+
+        assertThat(interceptor.preSend(frame(StompCommand.CONNECT, token = WS_TOKEN), channel)).isNotNull()
+        assertThat(interceptor.preSend(frame(StompCommand.SEND, user = authentication), channel)).isNull()
+        assertThat(registry.identity(CONNECTION_ID)).isNull()
     }
 
     private fun frame(

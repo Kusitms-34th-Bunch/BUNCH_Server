@@ -10,6 +10,7 @@ import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.global.oidc.AuthProvider
 import com.bunch.member.domain.MemberRepository
+import com.bunch.member.service.MemberSuspensionGuard
 import com.bunch.member.service.SocialMemberRegistry
 import com.bunch.notification.service.PushDeviceService
 import org.springframework.dao.DataAccessException
@@ -25,7 +26,8 @@ class AuthService(
     private val registry: SocialMemberRegistry,
     private val members: MemberRepository,
     verifiers: List<SocialTokenVerifier>,
-    private val pushDevices: PushDeviceService
+    private val pushDevices: PushDeviceService,
+    private val suspensions: MemberSuspensionGuard
 ) {
     private val verifiers = verifiers.associateBy { it.provider }
 
@@ -45,6 +47,7 @@ class AuthService(
 
         val member = registry.findOrCreate(provider, identity.subject)
         member.requireActive()
+        suspensions.requireNotSuspended(member.id)
 
         val sessionId = UUID.randomUUID().toString()
         val pair = tokenProvider.generateToken(member.id, member.role.name, sessionId)
@@ -99,6 +102,8 @@ class AuthService(
             refreshTokens.delete(sessionId, userId)
             throw exception
         }
+        // A suspension keeps the session and the token as they are, to be used again afterwards.
+        suspensions.requireNotSuspended(member.id)
         val pair = tokenProvider.generateToken(member.id, member.role.name, sessionId)
         if (
             !refreshTokens.compareAndRotate(
