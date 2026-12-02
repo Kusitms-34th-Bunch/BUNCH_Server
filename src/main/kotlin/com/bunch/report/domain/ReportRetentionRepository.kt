@@ -26,9 +26,53 @@ class ReportRetentionRepository(
     /** The history, made before the given time, of targets that have no report left. */
     fun deleteActionsWithoutReportsBefore(cutoff: Instant): Int = jdbc.update(ACTIONS, parameters(cutoff))
 
+    /** The suspensions of bunches whose last suspension ended before the given time. */
+    fun deleteBunchSuspensionsEndedBefore(cutoff: Instant): Int =
+        jdbc.update(suspensionsOf("bunch_suspensions", "bunch_id", "NULL::timestamptz"), parameters(cutoff))
+
+    /**
+     * The suspensions of members whose last suspension ended before the given time. A suspension for good of a member
+     * who withdrew ends when the withdrawal was seen.
+     */
+    fun deleteMemberSuspensionsEndedBefore(cutoff: Instant): Int =
+        jdbc.update(suspensionsOf("member_suspensions", "member_id", "o.withdrawn_seen_at"), parameters(cutoff))
+
+    /** Notes the day a member who is suspended for good was found to have withdrawn. Returns how many were noted. */
+    fun markWithdrawnMembers(now: Instant): Int = jdbc.update(
+        """UPDATE member_suspensions s SET withdrawn_seen_at = :now
+            WHERE s.released_at IS NULL AND s.ends_at IS NULL AND s.withdrawn_seen_at IS NULL
+                AND EXISTS (SELECT 1 FROM members m WHERE m.id = s.member_id AND m.account_status = 'WITHDRAWN')""",
+        MapSqlParameterSource("now", Timestamp.from(now))
+    )
+
     private fun parameters(cutoff: Instant) = MapSqlParameterSource("cutoff", Timestamp.from(cutoff))
 
     private companion object {
+        // A suspension ends when it is released, or when its time is up. One that has no end yet is not over, and a
+        // bunch or member whose last suspension ended a year ago loses all of them (the history is kept for a year
+        // after the last release).
+        fun suspensionsOf(
+            table: String,
+            owner: String,
+            endOfOneForGood: String
+        ) = """
+            DELETE FROM $table s
+            WHERE NOT EXISTS (
+                SELECT 1 FROM $table o
+                WHERE o.$owner = s.$owner AND (
+                    CASE
+                        WHEN o.released_at IS NOT NULL THEN least(o.released_at, coalesce(o.ends_at, o.released_at))
+                        WHEN o.ends_at IS NOT NULL THEN o.ends_at
+                        ELSE $endOfOneForGood
+                    END IS NULL
+                    OR CASE
+                        WHEN o.released_at IS NOT NULL THEN least(o.released_at, coalesce(o.ends_at, o.released_at))
+                        WHEN o.ends_at IS NOT NULL THEN o.ends_at
+                        ELSE $endOfOneForGood
+                    END >= :cutoff
+                )
+            )"""
+
         const val CONTENT_REPORTS = """
             DELETE FROM social_content_reports r
             WHERE r.status IN ('ACTIONED', 'DISMISSED') AND r.reviewed_at < :cutoff

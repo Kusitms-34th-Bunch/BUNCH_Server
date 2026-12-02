@@ -9,6 +9,7 @@ import com.bunch.bundle.service.BundleService
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.report.domain.BunchSuspensionRepository
+import com.bunch.report.domain.MemberSuspensionRepository
 import com.bunch.report.domain.ModerationActionType
 import com.bunch.report.domain.ModerationRepository
 import com.bunch.report.domain.ReportQueryRepository
@@ -34,6 +35,7 @@ class AdminReportActionService(
     private val reports: ReportQueryRepository,
     private val moderation: ModerationRepository,
     private val suspensions: BunchSuspensionRepository,
+    private val memberSuspensions: MemberSuspensionRepository,
     private val comments: SocialCommentRepository,
     private val commentService: SocialCommentService,
     private val bundles: BundleRepository,
@@ -45,7 +47,8 @@ class AdminReportActionService(
     /**
      * Hides, deletes, dismisses or suspends for the reported target, and gives all its reports that are not handled
      * yet the result (logic 1). A bundle, comment or reply can be hidden, deleted or dismissed, a bundle or bunch
-     * suspends its bunch for [period], and a bunch can only be dismissed or suspended.
+     * suspends its bunch for [period], a comment or reply suspends its writer (9.3.19), and a bunch can only be
+     * dismissed or suspended.
      */
     @Transactional
     fun act(
@@ -62,6 +65,7 @@ class AdminReportActionService(
 
         val now = clock.instant().truncatedTo(ChronoUnit.MICROS)
         val status = if (action == ModerationActionType.DISMISS) ReportStatus.DISMISSED else ReportStatus.ACTIONED
+        if (action == ModerationActionType.SUSPEND) requireSuspendable(target, now)
         val latest = target.close(status, now) ?: fail(ErrorCode.REPORT_STATE_CONFLICT)
         // What hides, deletes or suspends is noted with the reason reported most (9.3.14 logic 5); a dismissal is not
         // told of.
@@ -78,11 +82,16 @@ class AdminReportActionService(
 
     /**
      * How many reports a suspension would close besides those of the reported target, for the dialog that asks to be
-     * sure (9.3.18 logic 3).
+     * sure (9.3.18 logic 3, 9.3.19 logic 2).
      */
     @Transactional(readOnly = true)
     fun suspensionPreview(reportNo: Long): Int {
         val key = reports.findTargetKey(reportNo) ?: fail(ErrorCode.RESOURCE_NOT_FOUND)
+        if (key.kind == COMMENT) {
+            val writer = comments.findById(key.targetId).orElse(null)?.authorMemberId
+                ?: fail(ErrorCode.REPORT_STATE_CONFLICT)
+            return moderation.countMemberScopeReports(writer, key.targetId)
+        }
         val bunchId = when (key.kind) {
             BUNDLE -> bundles.findBunchId(key.targetId) ?: fail(ErrorCode.REPORT_STATE_CONFLICT)
             BUNCH -> key.targetId
@@ -117,8 +126,9 @@ class AdminReportActionService(
         )
     }
 
-    // The bunch is suspended, and the reports that are left of it and of its bundles are closed with it (9.3.18
-    // logic 3). A reported bundle is deleted last, as the reports of its comments are closed first.
+    // A bunch is suspended, and the reports that are left of it and of its bundles are closed with it (9.3.18
+    // logic 3). A reported bundle is deleted last, as the reports of its comments are closed first. A comment or reply
+    // is hidden and its writer is suspended, with the reports of the other comments they wrote closed (9.3.19).
     private fun suspend(
         target: Target,
         period: SuspensionPeriod,
@@ -127,10 +137,37 @@ class AdminReportActionService(
         adminId: Long,
         now: Instant
     ) {
+        if (target.kind == COMMENT) {
+            val writer = requireNotNull(target.memberId)
+            memberSuspensions.suspend(writer, period, now, reason, memo, adminId)
+            moderation.closeMemberScopeReports(writer, now)
+            target.setHidden(true)
+            return
+        }
         val bunchId = requireNotNull(target.bunchId)
         suspensions.suspend(bunchId, period, now, reason, memo, adminId)
         moderation.closeBunchScopeReports(bunchId, now)
         if (target.kind == BUNDLE) target.delete()
+    }
+
+    // A bunch or member that is suspended already, for good too, is not suspended again: to change the period the
+    // suspension is released first (9.3.20 logic 2). One whose time is up is not suspended any more.
+    private fun requireSuspendable(
+        target: Target,
+        now: Instant
+    ) {
+        val suspended = if (target.kind == COMMENT) {
+            requireActiveWriter(target)
+            memberSuspensions.findActive(requireNotNull(target.memberId), now)
+        } else {
+            suspensions.findActive(requireNotNull(target.bunchId), now)
+        }
+        if (suspended != null) fail(ErrorCode.REPORT_STATE_CONFLICT)
+    }
+
+    // The writer is not locked: a withdrawal locks the member before the bunches, and a report is locked the other way.
+    private fun requireActiveWriter(target: Target) {
+        if (!memberSuspensions.isActiveAccount(requireNotNull(target.memberId))) fail(ErrorCode.REPORT_STATE_CONFLICT)
     }
 
     private fun requireAllowed(
@@ -146,7 +183,12 @@ class AdminReportActionService(
                 ModerationActionType.DISMISS,
                 ModerationActionType.SUSPEND
             )
-            else -> setOf(ModerationActionType.HIDE, ModerationActionType.DELETE, ModerationActionType.DISMISS)
+            else -> setOf(
+                ModerationActionType.HIDE,
+                ModerationActionType.DELETE,
+                ModerationActionType.DISMISS,
+                ModerationActionType.SUSPEND
+            )
         }
         // A suspension needs its period, and nothing else has one (9.3.12 logic 2).
         if (action !in allowed || (action == ModerationActionType.SUSPEND) != (period != null)) {

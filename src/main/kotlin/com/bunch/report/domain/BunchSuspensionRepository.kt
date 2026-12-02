@@ -1,7 +1,7 @@
 package com.bunch.report.domain
 
 import com.bunch.bunch.domain.BunchReportReason
-import com.bunch.report.dto.BunchSuspensionRow
+import com.bunch.report.dto.SuspensionRow
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
@@ -17,19 +17,19 @@ class BunchSuspensionRepository(
     fun findActive(
         bunchId: Long,
         now: Instant
-    ): BunchSuspensionRow? = jdbc.query(
+    ): SuspensionRow? = jdbc.query(
         """SELECT period, started_at, ends_at FROM bunch_suspensions
             WHERE bunch_id = :bunchId AND released_at IS NULL AND (ends_at IS NULL OR ends_at > :now)""",
         MapSqlParameterSource("bunchId", bunchId).addValue("now", Timestamp.from(now))
     ) { row, _ ->
-        BunchSuspensionRow(
+        SuspensionRow(
             period = SuspensionPeriod.valueOf(row.getString("period")),
             startedAt = row.getTimestamp("started_at").toInstant(),
             endsAt = row.getTimestamp("ends_at")?.toInstant()
         )
     }.singleOrNull()
 
-    /** Suspends a bunch from [startedAt]. One that is under a suspension already is given a new one in its place. */
+    /** Suspends a bunch from [startedAt]. A suspension of it that is over by its time but not closed is closed. */
     fun suspend(
         bunchId: Long,
         period: SuspensionPeriod,

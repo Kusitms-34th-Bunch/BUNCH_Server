@@ -74,6 +74,7 @@ class AdminReportQueryIntegrationTest : BunchIntegrationSupport() {
 
     @AfterEach
     fun removeAdmin() {
+        jdbc.update("DELETE FROM moderation_actions")
         token?.let { sessions.delete(AdminTokens.hash(it)) }
         admin?.let(accounts::delete)
     }
@@ -333,6 +334,90 @@ class AdminReportQueryIntegrationTest : BunchIntegrationSupport() {
         val gone = read("/api/v1/admin/reports/${row["reportNo"].asLong()}")["comment"]["comments"].single()
         assertThat(gone["authorMemberId"].asLong()).isEqualTo(writer)
         assertThat(gone["authorWithdrawn"].asBoolean()).isTrue()
+    }
+
+    @Test
+    fun `the handled ones are narrowed by what was done to them`() {
+        val scene = scene()
+        val now = Instant.now()
+        val bundleIds = listOf("숨김", "숨김 해제", "삭제", "정지", "정지 일괄", "자동").map { title ->
+            val id = bundles.saveAndFlush(
+                Bundle(
+                    bunchId = scene.targetBunch,
+                    createdBy = scene.owner,
+                    status = BundleStatus.PUBLISHED,
+                    title = title,
+                    visibility = Visibility.PUBLIC,
+                    createdAt = now,
+                    publishedAt = now
+                )
+            ).id
+            contentReports.bundle(scene.reporter, id, reason())
+            id
+        }
+        jdbc.update(
+            "UPDATE social_content_reports SET status = 'ACTIONED', reviewed_at = now() WHERE target_id IN " +
+                bundleIds.joinToString(prefix = "(", postfix = ")")
+        )
+        // Hidden and still hidden, hidden and shown again, deleted, suspended, closed with a suspension, closed by
+        // itself.
+        done(bundleIds[0], "HIDE", 1)
+        jdbc.update("UPDATE bundles SET hidden_at = now() WHERE id = ?", bundleIds[0])
+        done(bundleIds[1], "HIDE", 1)
+        done(bundleIds[1], "UNHIDE", 2)
+        done(bundleIds[2], "DELETE", 1)
+        done(bundleIds[3], "SUSPEND", 1)
+        done(bundleIds[4], "SUSPEND_BULK", 1)
+        done(bundleIds[5], "AUTHOR_DELETED", 1)
+
+        fun titles(result: String?): List<String> {
+            val query = if (result == null) "" else "&result=$result"
+            return read("/api/v1/admin/reports?status=ACTIONED$query&size=50")["items"]
+                .map { it["preview"]["bundleTitle"].asText() }
+        }
+
+        assertThat(titles(null)).containsExactlyInAnyOrder("숨김", "숨김 해제", "삭제", "정지", "정지 일괄", "자동")
+        // A suspension shown again after being hidden is left out, and is seen in all of them only.
+        assertThat(titles("HIDDEN")).containsExactly("숨김")
+        assertThat(titles("DELETED")).containsExactly("삭제")
+        assertThat(titles("SUSPENDED")).containsExactlyInAnyOrder("정지", "정지 일괄")
+        assertThat(titles("AUTO")).containsExactly("자동")
+        // The result is told of in the tab of the handled ones only.
+        listOf("status=RECEIVED&result=HIDDEN", "result=AUTO", "status=ACTIONED&result=WRONG").forEach {
+            mvc.perform(get("/api/v1/admin/reports?$it").header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isBadRequest)
+        }
+    }
+
+    @Test
+    fun `a reporter who withdrew is told as one`() {
+        val scene = scene()
+        contentReports.bundle(scene.reporter, scene.bundle.id, reason())
+        val number = read("/api/v1/admin/reports?type=BUNDLE")["items"].single()["reportNo"].asLong()
+        assertThat(read("/api/v1/admin/reports/$number")["latestReport"]["reporterWithdrawn"].asBoolean()).isFalse()
+
+        withdrawal.withdraw(scene.reporter)
+
+        val latest = read("/api/v1/admin/reports/$number")["latestReport"]
+        assertThat(latest["reporterWithdrawn"].asBoolean()).isTrue()
+        assertThat(latest["reporterNickname"].isNull).isTrue()
+        assertThat(read("/api/v1/admin/reports/$number/history")["reports"].single()["reporterWithdrawn"].asBoolean())
+            .isTrue()
+    }
+
+    // What was done to a target, in the order of [second].
+    private fun done(
+        bundleId: Long,
+        action: String,
+        second: Long
+    ) {
+        jdbc.update(
+            "INSERT INTO moderation_actions (action, target_kind, target_id, created_at) " +
+                "VALUES (?, 'BUNDLE', ?, now() + (? * interval '1 second'))",
+            action,
+            bundleId,
+            second
+        )
     }
 
     private fun scene(): Scene {

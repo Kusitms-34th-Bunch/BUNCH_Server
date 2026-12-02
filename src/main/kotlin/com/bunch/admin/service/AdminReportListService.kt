@@ -25,6 +25,10 @@ class AdminReportListService(
         size: Int
     ): AdminReportListResponse {
         val query = filter.query?.trim()?.takeIf { it.isNotEmpty() }
+        // The result is told of only in the tab of the handled ones (9.3.2 item 9).
+        if (filter.result != null && filter.status != ReportStatus.ACTIONED) {
+            throw BusinessException(ErrorCode.INVALID_INPUT)
+        }
         if (page < 1 || size !in 1..MAX_SIZE || (query?.length ?: 0) > MAX_QUERY_LENGTH) {
             throw BusinessException(ErrorCode.INVALID_INPUT)
         }

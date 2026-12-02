@@ -83,10 +83,12 @@ class ReportQueryRepository(
         reason?.let { parameters.addValue("reason", it.name) }
         return jdbc.query(
             """$VIEWS SELECT r.report_no, r.reason, r.detail, r.status, r.created_at, r.reviewed_at,
-                    s.reporter_bunch_name, m.nickname
+                    s.reporter_bunch_name, m.nickname,
+                    coalesce(reporter.account_status = 'WITHDRAWN', FALSE) AS reporter_withdrawn
                 FROM reports r
                 JOIN report_snapshots s ON s.id = r.report_no
                 LEFT JOIN report_snapshot_members m ON m.snapshot_id = s.id AND m.role = 'REPORTER'
+                LEFT JOIN members reporter ON reporter.id = m.member_id
                 WHERE r.kind = :kind AND r.target_id = :targetId $byReason
                 ORDER BY r.created_at DESC, r.report_no DESC""",
             parameters
@@ -97,6 +99,7 @@ class ReportQueryRepository(
                 detail = row.getString("detail"),
                 reporterBunchName = row.getString("reporter_bunch_name"),
                 reporterNickname = row.getString("nickname"),
+                reporterWithdrawn = row.getBoolean("reporter_withdrawn"),
                 reportedAt = row.getTimestamp("created_at").toInstant(),
                 status = ReportStatus.valueOf(row.getString("status")),
                 reviewedAt = row.getTimestamp("reviewed_at")?.toInstant()
@@ -121,6 +124,10 @@ class ReportQueryRepository(
         filter.reason?.let {
             conditions += ":reason = ANY(reasons)"
             parameters.addValue("reason", it.name)
+        }
+        filter.result?.let {
+            conditions += "result = :result"
+            parameters.addValue("result", it.name)
         }
         filter.query?.let {
             conditions += "(author_nickname ILIKE :query OR bunch_name ILIKE :query)"
@@ -153,9 +160,10 @@ class ReportQueryRepository(
 
     private companion object {
         // A target has the state of its reports that are not handled first, then of those being looked at, and else
-        // that of the report handled last. The one-line introduction of a bunch is that of the latest report
-        // (9.3.3 logic 5); what else is shown is what there is now, and the stored value when it is gone. A comment its
-        // writer deleted is gone too: who wrote it is shown as it was when reported.
+        // that of the report handled last. The result of a handled target is that of what was done last to it. The
+        // one-line introduction of a bunch is that of the latest report (9.3.3 logic 5); what else is shown is what
+        // there is now, and the stored value when it is gone. A comment its writer deleted is gone too: who wrote it is
+        // shown as it was when reported.
         const val VIEWS = """
             WITH reports AS (
                 SELECT s.id AS report_no, r.target_kind AS kind, r.target_id, r.reason, r.detail, r.status,
@@ -220,7 +228,18 @@ class ReportQueryRepository(
                         WHEN b.id IS NULL THEN (s.content ->> 'photoCount')::int
                         ELSE (SELECT count(*)::int FROM bundle_photos p WHERE p.bundle_id = b.id)
                     END AS photo_count,
-                    CASE WHEN t.kind = 'BUNCH' THEN nullif(s.content ->> 'introduction', '') END AS introduction
+                    CASE WHEN t.kind = 'BUNCH' THEN nullif(s.content ->> 'introduction', '') END AS introduction,
+                    CASE last_action.action
+                        WHEN 'HIDE' THEN CASE
+                            WHEN (b.hidden_at IS NOT NULL) OR (c.hidden_at IS NOT NULL AND c.deleted_at IS NULL)
+                                THEN 'HIDDEN'
+                        END
+                        WHEN 'DELETE' THEN 'DELETED'
+                        WHEN 'SUSPEND' THEN 'SUSPENDED'
+                        WHEN 'SUSPEND_BULK' THEN 'SUSPENDED'
+                        WHEN 'AUTHOR_DELETED' THEN 'AUTO'
+                        WHEN 'AUTHOR_WITHDRAWN' THEN 'AUTO'
+                    END AS result
                 FROM targets t
                 JOIN reports latest ON latest.report_no = t.latest_no
                 JOIN report_snapshots s ON s.id = t.latest_no
@@ -233,6 +252,11 @@ class ReportQueryRepository(
                 LEFT JOIN members author ON t.kind = 'COMMENT'
                     AND author.id = coalesce(c.author_member_id, stored.member_id)
                 LEFT JOIN bunches target ON t.kind = 'BUNCH' AND target.id = t.target_id
+                LEFT JOIN LATERAL (
+                    SELECT a.action FROM moderation_actions a
+                    WHERE a.target_kind = t.kind AND a.target_id = t.target_id AND a.action <> 'SUSPEND_RELEASE'
+                    ORDER BY a.created_at DESC, a.id DESC LIMIT 1
+                ) last_action ON TRUE
             )"""
     }
 }

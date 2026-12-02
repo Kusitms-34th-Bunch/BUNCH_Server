@@ -8,6 +8,7 @@ import com.bunch.admin.dto.AdminCommentTarget
 import com.bunch.admin.dto.AdminSuspension
 import com.bunch.global.image.ImageUrls
 import com.bunch.report.domain.BunchSuspensionRepository
+import com.bunch.report.domain.MemberSuspensionRepository
 import com.bunch.report.domain.ReportTargetRepository
 import com.bunch.report.domain.ReportTargetType
 import com.bunch.report.dto.CommentRow
@@ -30,6 +31,7 @@ import java.time.OffsetDateTime
 class AdminReportTargetReader(
     private val targets: ReportTargetRepository,
     private val suspensions: BunchSuspensionRepository,
+    private val memberSuspensions: MemberSuspensionRepository,
     private val imageUrls: ImageUrls,
     private val mapper: ObjectMapper,
     private val clock: Clock
@@ -138,7 +140,8 @@ class AdminReportTargetReader(
         return AdminCommentTarget(
             bundle = AdminBundleLine(line?.title, line?.bunchName, line?.publishedAt),
             comments = comments,
-            otherReplyCount = targets.countOtherReplies(now.parentId ?: now.id, now.id)
+            otherReplyCount = targets.countOtherReplies(now.parentId ?: now.id, now.id),
+            authorSuspension = writerSuspension(now.authorMemberId)
         )
     }
 
@@ -189,7 +192,8 @@ class AdminReportTargetReader(
         return AdminCommentTarget(
             bundle = AdminBundleLine(bundle.text("title"), bundle.text("bunchName"), bundle.time("publishedAt")),
             comments = listOfNotNull(original, reported),
-            otherReplyCount = content.number("otherReplyCount")
+            otherReplyCount = content.number("otherReplyCount"),
+            authorSuspension = writerSuspension(stored.member("AUTHOR")?.memberId)
         )
     }
 
@@ -216,6 +220,12 @@ class AdminReportTargetReader(
             deleted = true,
             hidden = false
         )
+    }
+
+    private fun writerSuspension(memberId: Long?): AdminSuspension? = memberId?.let {
+        memberSuspensions.findActive(it, clock.instant())?.let { found ->
+            AdminSuspension(found.period, found.startedAt, found.endsAt)
+        }
     }
 
     private fun suspension(bunchId: Long): AdminSuspension? =

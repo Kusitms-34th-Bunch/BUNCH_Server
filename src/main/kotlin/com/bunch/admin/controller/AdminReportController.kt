@@ -12,6 +12,7 @@ import com.bunch.global.common.ApiResponse
 import com.bunch.global.security.AdminPrincipal
 import com.bunch.report.domain.ReportFilter
 import com.bunch.report.domain.ReportSort
+import com.bunch.report.domain.ReportResult
 import com.bunch.report.domain.ReportStatus
 import com.bunch.report.domain.ReportTargetType
 import org.springframework.http.ResponseEntity
@@ -42,13 +43,15 @@ class AdminReportController(
         reason: BunchReportReason?,
         @RequestParam(required = false)
         query: String?,
+        @RequestParam(required = false)
+        result: ReportResult?,
         @RequestParam(defaultValue = "LATEST")
         sort: ReportSort,
         @RequestParam(defaultValue = "1")
         page: Int,
         @RequestParam(defaultValue = "20")
         size: Int
-    ) = noStore(lists.list(ReportFilter(status, type, reason, query), sort, page, size))
+    ) = noStore(lists.list(ReportFilter(status, type, reason, query, result), sort, page, size))
 
     @GetMapping("/pending-count")
     fun pendingCount() = noStore(lists.pendingCount())

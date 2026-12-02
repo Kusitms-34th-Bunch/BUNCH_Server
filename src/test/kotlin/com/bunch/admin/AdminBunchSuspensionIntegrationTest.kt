@@ -141,7 +141,7 @@ class AdminBunchSuspensionIntegrationTest : BunchIntegrationSupport() {
     }
 
     @Test
-    fun `suspending a bunch that is suspended already begins it again from now`() {
+    fun `a bunch that is suspended already is not suspended again until it is released`() {
         val scene = scene()
         act(reportNo("BUNCH", scene.bunch), "SUSPEND", null, "DAYS_7").andExpect(status().isOk)
         profileReports.report(
@@ -150,6 +150,14 @@ class AdminBunchSuspensionIntegrationTest : BunchIntegrationSupport() {
             BunchReportRequest(scene.bunch, BunchReportReason.HARASSMENT)
         )
 
+        // Also one for good cannot take the place of it (9.3.20 logic 2).
+        act(reportNo("BUNCH", scene.bunch), "SUSPEND", null, "PERMANENT").expectError(ErrorCode.REPORT_STATE_CONFLICT)
+
+        assertThat(count("bunch_suspensions")).isEqualTo(1)
+        assertThat(jdbc.queryForList("SELECT status FROM bunch_profile_reports ORDER BY id", String::class.java))
+            .containsExactly("ACTIONED", "RECEIVED")
+        // It can be dismissed, and suspended again once the suspension is released.
+        release(scene.bunch).andExpect(status().isOk)
         act(reportNo("BUNCH", scene.bunch), "SUSPEND", null, "PERMANENT").andExpect(status().isOk)
 
         assertThat(count("bunch_suspensions")).isEqualTo(2)
@@ -157,6 +165,35 @@ class AdminBunchSuspensionIntegrationTest : BunchIntegrationSupport() {
         assertThat(open["period"]).isEqualTo("PERMANENT")
         assertThat(open["ends_at"]).isNull()
         assertThat(open["reason"]).isEqualTo("HARASSMENT")
+    }
+
+    @Test
+    fun `a bunch whose suspension is over by its time can be suspended again`() {
+        val scene = scene()
+        act(reportNo("BUNCH", scene.bunch), "SUSPEND", null, "DAYS_7").andExpect(status().isOk)
+        jdbc.update("UPDATE bunch_suspensions SET ends_at = now() - interval '1 minute'")
+        profileReports.report(
+            scene.reporter2,
+            scene.reporterBunch2,
+            BunchReportRequest(scene.bunch, BunchReportReason.HARASSMENT)
+        )
+
+        act(reportNo("BUNCH", scene.bunch), "SUSPEND", null, "DAYS_30").andExpect(status().isOk)
+
+        assertThat(count("bunch_suspensions")).isEqualTo(2)
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT period FROM bunch_suspensions WHERE released_at IS NULL",
+                String::class.java
+            )
+        ).isEqualTo("DAYS_30")
+        // The time that was up is closed by itself, not by an administrator.
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT released_by FROM bunch_suspensions WHERE released_at IS NOT NULL",
+                Long::class.javaObjectType
+            )
+        ).isNull()
     }
 
     @Test
@@ -169,7 +206,7 @@ class AdminBunchSuspensionIntegrationTest : BunchIntegrationSupport() {
         act(bunchReport, "HIDE", null, null).expectError(ErrorCode.INVALID_INPUT)
         act(bunchReport, "DELETE", null, null).expectError(ErrorCode.INVALID_INPUT)
         act(bunchReport, "DISMISS", null, "DAYS_7").expectError(ErrorCode.INVALID_INPUT)
-        act(comment, "SUSPEND", null, "DAYS_7").expectError(ErrorCode.INVALID_INPUT)
+        act(comment, "SUSPEND_BULK", null, null).expectError(ErrorCode.INVALID_INPUT)
         mvc.perform(
             post("/api/v1/admin/reports/$bunchReport/unhide").header(HttpHeaders.AUTHORIZATION, bearer())
         ).andExpect(status().isBadRequest)

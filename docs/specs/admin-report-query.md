@@ -22,6 +22,7 @@
 | `type` | `BUNDLE`, `COMMENT`, `REPLY`, `BUNCH` | 전체 |
 | `reason` | `SPAM`, `INAPPROPRIATE`, `HARASSMENT`, `PERSONAL_INFORMATION`, `OTHER` | 전체 |
 | `query` | 작성자 닉네임 또는 번치 이름의 일부(대소문자 무시), 50자 이하 | 없음 |
+| `result` | `HIDDEN`, `DELETED`, `SUSPENDED`, `AUTO`. **`status=ACTIONED`일 때만**(다른 상태에서는 400) | 전체 |
 | `sort` | `LATEST`, `OLDEST`(최근 신고 시각) | `LATEST` |
 | `page`, `size` | 1부터, 1~100 | 1, 20 |
 
@@ -43,6 +44,21 @@
 - 신고 번호(`reportNo`)는 두 신고 테이블에 공통인 저장값 번호다. 목록은 가장 최근 신고의 번호를 주고,
   상세와 내역은 그 대상의 어느 신고 번호로도 열린다.
 
+## 처리 결과 필터 (9.3.2 로직 3)
+
+「조치」 탭에서 `result`로 대상이 **마지막에 어떻게 처리됐는지**로 거른다. 처리 이력(`moderation_actions`)의 마지막 기록으로 판단한다.
+정지 해제(`SUSPEND_RELEASE`)는 신고의 처리가 아니라 제외한다.
+
+| `result` | 마지막 처리 | 비고 |
+| --- | --- | --- |
+| `HIDDEN` 숨김 | `HIDE` | **지금 숨겨져 있는** 콘텐츠만. 숨김 해제한 건(`UNHIDE`)은 빠지고 `result` 없이 볼 때만 보인다 |
+| `DELETED` 삭제 | `DELETE` | |
+| `SUSPENDED` 이용 정지 | `SUSPEND`, `SUSPEND_BULK` | 번치·회원 정지로 처리한 건과 「정지 시 일괄 조치」 건을 함께 |
+| `AUTO` 자동 처리 | `AUTHOR_DELETED`, `AUTHOR_WITHDRAWN` | 작성자 삭제·작성자 탈퇴·번치 삭제로 닫은 건(9.3.3) |
+
+- 처리 결과 필터는 「조치」 탭에서만 쓴다. 탭을 바꾸면 화면이 `result` 없이 다시 조회한다.
+- 한 대상은 하나의 처리 결과만 갖는다. 숨김 뒤 이용 정지로 처리한 댓글은 마지막 처리인 이용 정지로 센다.
+
 ## 값의 기준
 
 | 값 | 대상이 있을 때 | 삭제됐을 때 |
@@ -59,7 +75,10 @@
 - 작성자가 삭제한 댓글·답글(부모 댓글 포함)도 삭제된 대상이다. 목록·상세 모두 닉네임과 번치 이름을 저장값으로 보여
   삭제 뒤에 이름을 바꿔도 달라지지 않는다. 프로필 이미지는 회원의 현재 것이다(2026-12-02 기획 답변).
 - 작성자는 댓글·답글만 있고 번들·번치는 `null`이다. 탈퇴한 회원의 닉네임은 `null`이다.
+- 신고 내역·최근 신고의 신고자는 `reporterNickname`과 `reporterWithdrawn`을 준다. 신고자가 탈퇴하면 닉네임은 `null`,
+  `reporterWithdrawn`은 `true`이고 화면은 「신고자: 탈퇴한 회원」으로 보여준다(9.3.3).
 - 번들·번치 상세의 `suspension`은 그 번치가 지금 정지 중일 때만 값이 있다([번치 이용 정지](admin-report-action.md)).
+- 댓글·답글 상세의 `authorSuspension`은 작성자가 지금 정지 중일 때만 값이 있다([회원 이용 정지](admin-report-action.md)).
 - 삭제 여부 `deleted`: 번들·번치는 행이 없을 때, 댓글·답글은 삭제됐거나 행이 없을 때다.
 - 댓글 상세는 원본 댓글과 신고된 답글만 내용을 주고, 신고되지 않은 답글은 수만 준다.
 
