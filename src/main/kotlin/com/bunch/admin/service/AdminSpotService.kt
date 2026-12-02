@@ -1,5 +1,7 @@
 package com.bunch.admin.service
 
+import com.bunch.admin.dto.AdminSpotChange
+import com.bunch.admin.dto.AdminSpotChangeType
 import com.bunch.admin.dto.AdminSpotRequest
 import com.bunch.admin.dto.AdminSpotResponse
 import com.bunch.feed.domain.SpotPeriod
@@ -94,6 +96,21 @@ class AdminSpotService(
     fun detail(spotId: Long): AdminSpotResponse =
         requireNotNull(transactions.execute { read(spotId, now()) })
 
+    /**
+     * Takes a registered spot out of the feed before its end (9.4.14). One that has ended cannot be stopped (9.4.13),
+     * and a draft is not shown at all. The places that were kok-ed from it stay.
+     */
+    fun stop(spotId: Long) {
+        if (spotId <= 0) notFound()
+        transactions.executeWithoutResult {
+            val now = now()
+            val spot = spots.findRegistered(spotId, lock = true)
+                ?: if (spots.findDraft(spotId) != null) conflict() else notFound()
+            if (SpotStatus.registered(spot.active, spot.startsAt, spot.endsAt, now) == SpotStatus.ENDED) conflict()
+            spots.stop(spot.id, now)
+        }
+    }
+
     // Saves a draft again, or registers it. It keeps its id.
     private fun saveDraft(
         draft: SpotDraftRow,
@@ -149,11 +166,14 @@ class AdminSpotService(
         now: Instant
     ): AdminSpotResponse {
         spots.findDraft(spotId)?.let {
-            return response(it.id, SpotStatus.DRAFT, it.content, it.photo, it.createdAt, it.updatedAt)
+            return response(it.id, SpotStatus.DRAFT, it.content, it.photo, it.createdAt, it.updatedAt, emptyList())
         }
         val spot = spots.findRegistered(spotId) ?: notFound()
         val status = SpotStatus.registered(spot.active, spot.startsAt, spot.endsAt, now)
-        return response(spot.id, status, spot.content, spot.photo, spot.createdAt, spot.updatedAt)
+        val changes = spots.findChanges(spot.id).map {
+            AdminSpotChange(it.changedAt, AdminSpotChangeType.EDIT, it.content)
+        }
+        return response(spot.id, status, spot.content, spot.photo, spot.createdAt, spot.updatedAt, changes)
     }
 
     private fun response(
@@ -162,7 +182,8 @@ class AdminSpotService(
         content: SpotContent,
         photo: SpotPhoto?,
         createdAt: Instant,
-        updatedAt: Instant
+        updatedAt: Instant,
+        changes: List<AdminSpotChange>
     ) = AdminSpotResponse(
         id = id,
         status = status,
@@ -176,7 +197,8 @@ class AdminSpotService(
         endDate = content.endDate,
         photoUrl = photo?.objectKey?.let(imageUrls::full) ?: photo?.url,
         createdAt = createdAt,
-        updatedAt = updatedAt
+        updatedAt = updatedAt,
+        changes = changes
     )
 
     private fun <T : Any> keeping(
@@ -206,4 +228,6 @@ class AdminSpotService(
     private fun now(): Instant = clock.instant().truncatedTo(ChronoUnit.MICROS)
 
     private fun notFound(): Nothing = throw BusinessException(ErrorCode.RESOURCE_NOT_FOUND)
+
+    private fun conflict(): Nothing = throw BusinessException(ErrorCode.SPOT_STATE_CONFLICT)
 }
