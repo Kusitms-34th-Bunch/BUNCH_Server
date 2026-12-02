@@ -45,6 +45,8 @@ class ReportRetentionIntegrationTest : BunchIntegrationSupport() {
     @BeforeEach
     fun removeHistoryOfOtherTests() {
         jdbc.update("DELETE FROM moderation_actions")
+        jdbc.update("DELETE FROM bunch_suspensions")
+        jdbc.update("DELETE FROM member_suspensions")
     }
 
     @Test
@@ -112,6 +114,34 @@ class ReportRetentionIntegrationTest : BunchIntegrationSupport() {
         assertThat(ids("social_content_reports")).isEmpty()
     }
 
+    @Test
+    fun `the suspensions of a bunch go a year after its last one ended and not before`() {
+        // Replaced and then over by its time more than a year ago: all of them go.
+        forBunch(9001, startedDaysAgo = 500, endsDaysAgo = 493, releasedDaysAgo = 490)
+        forBunch(9001, startedDaysAgo = 490, endsDaysAgo = 461)
+        // The last one ended recently, so the older one stays with it.
+        forBunch(9002, startedDaysAgo = 520, endsDaysAgo = 513, releasedDaysAgo = 510)
+        forBunch(9002, startedDaysAgo = 130, endsDaysAgo = 100)
+        // One for good has no end.
+        forBunch(9003, startedDaysAgo = 600, endsDaysAgo = null)
+        // Released early more than a year ago, although its time had not come to an end then.
+        forBunch(9004, startedDaysAgo = 430, endsDaysAgo = 401, releasedDaysAgo = 405)
+        // Released early recently.
+        forBunch(9005, startedDaysAgo = 40, endsDaysAgo = -50, releasedDaysAgo = 20)
+        val gone = member()
+        val kept = member()
+        val forGood = member()
+        suspension("member_suspensions", "member_id", gone, startedDaysAgo = 430, endsDaysAgo = 400)
+        suspension("member_suspensions", "member_id", kept, startedDaysAgo = 60, endsDaysAgo = 30)
+        suspension("member_suspensions", "member_id", forGood, startedDaysAgo = 700, endsDaysAgo = null)
+
+        purger.purge()
+        purger.purge()
+
+        assertThat(ids("bunch_suspensions", "bunch_id")).containsExactlyInAnyOrder(9002L, 9002L, 9003L, 9005L)
+        assertThat(ids("member_suspensions", "member_id")).containsExactlyInAnyOrder(kept, forGood)
+    }
+
     private fun scene(): Scene {
         val owner = member()
         val target = publicBunch(owner)
@@ -167,6 +197,36 @@ class ReportRetentionIntegrationTest : BunchIntegrationSupport() {
     }
 
     private fun at(daysAgo: Long): Timestamp = Timestamp.from(Instant.now().minus(daysAgo, ChronoUnit.DAYS))
+
+    private fun forBunch(
+        bunch: Long,
+        startedDaysAgo: Long,
+        endsDaysAgo: Long?,
+        releasedDaysAgo: Long? = null
+    ) = suspension("bunch_suspensions", "bunch_id", bunch, startedDaysAgo, endsDaysAgo, releasedDaysAgo)
+
+    private fun suspension(
+        table: String,
+        owner: String,
+        ownerId: Long,
+        startedDaysAgo: Long,
+        endsDaysAgo: Long?,
+        releasedDaysAgo: Long? = null
+    ) {
+        jdbc.update(
+            "INSERT INTO $table ($owner, period, started_at, ends_at, released_at) VALUES (?, ?, ?, ?, ?)",
+            ownerId,
+            if (endsDaysAgo == null) "PERMANENT" else "DAYS_7",
+            at(startedDaysAgo),
+            endsDaysAgo?.let(::at),
+            releasedDaysAgo?.let(::at)
+        )
+    }
+
+    private fun ids(
+        table: String,
+        owner: String
+    ): List<Long> = jdbc.queryForList("SELECT $owner FROM $table", Long::class.javaObjectType)
 
     private fun ids(table: String): List<Long> = jdbc.queryForList("SELECT id FROM $table", Long::class.javaObjectType)
 

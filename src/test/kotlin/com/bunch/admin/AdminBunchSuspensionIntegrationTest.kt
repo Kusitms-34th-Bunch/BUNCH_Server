@@ -169,7 +169,7 @@ class AdminBunchSuspensionIntegrationTest : BunchIntegrationSupport() {
         act(bunchReport, "HIDE", null, null).expectError(ErrorCode.INVALID_INPUT)
         act(bunchReport, "DELETE", null, null).expectError(ErrorCode.INVALID_INPUT)
         act(bunchReport, "DISMISS", null, "DAYS_7").expectError(ErrorCode.INVALID_INPUT)
-        act(comment, "SUSPEND", null, "DAYS_7").expectError(ErrorCode.INVALID_INPUT)
+        act(comment, "SUSPEND_BULK", null, null).expectError(ErrorCode.INVALID_INPUT)
         mvc.perform(
             post("/api/v1/admin/reports/$bunchReport/unhide").header(HttpHeaders.AUTHORIZATION, bearer())
         ).andExpect(status().isBadRequest)
