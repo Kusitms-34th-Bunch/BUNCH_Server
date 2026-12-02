@@ -43,7 +43,18 @@ data class SpotListRow(
     val photoUrl: String?,
     val startDate: LocalDate?,
     val endDate: LocalDate?,
-    val createdAt: Instant
+    val createdAt: Instant,
+    val kokBunches: Long,
+    val hiddenBunches: Long
+)
+
+/** The numbers of a spot as they were last worked out. */
+data class SpotMetricsRow(
+    val impressions: Long,
+    val kokBunches: Long,
+    val clicks: Long,
+    val hiddenBunches: Long,
+    val aggregatedAt: Instant
 )
 
 data class SpotChangeRow(
@@ -58,6 +69,7 @@ data class RegisteredSpotRow(
     val active: Boolean,
     val startsAt: Instant?,
     val endsAt: Instant?,
+    val stoppedAt: Instant?,
     val createdAt: Instant,
     val updatedAt: Instant
 )

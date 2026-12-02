@@ -26,8 +26,11 @@ class SpotListRepository(
         val condition = condition(filter, field, query, parameters)
         val direction = if (sort == SpotSort.LATEST) "DESC" else "ASC"
         return jdbc.query(
-            """$SPOTS SELECT spots.*, a.object_key FROM spots
+            """$SPOTS SELECT spots.*, a.object_key, COALESCE(m.kok_bunches, 0) AS kok_bunches,
+                    COALESCE(m.hidden_bunches, 0) AS hidden_bunches
+                FROM spots
                 LEFT JOIN image_assets a ON a.id = spots.photo_asset_id
+                LEFT JOIN spot_metrics m ON m.advertisement_id = spots.id
                 WHERE $condition
                 ORDER BY spots.created_at $direction, spots.id $direction
                 LIMIT :limit OFFSET :offset""",
@@ -93,7 +96,9 @@ class SpotListRepository(
             photoUrl = row.getString("photo_url"),
             startDate = startsAt?.let(SpotPeriod::firstDay) ?: row.getDate("starts_on")?.toLocalDate(),
             endDate = endsAt?.let(SpotPeriod::lastDay) ?: row.getDate("ends_on")?.toLocalDate(),
-            createdAt = row.getTimestamp("created_at").toInstant()
+            createdAt = row.getTimestamp("created_at").toInstant(),
+            kokBunches = row.getLong("kok_bunches"),
+            hiddenBunches = row.getLong("hidden_bunches")
         )
     }
 
