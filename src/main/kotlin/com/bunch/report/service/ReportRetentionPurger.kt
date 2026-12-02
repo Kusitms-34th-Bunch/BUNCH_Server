@@ -45,6 +45,8 @@ class ReportRetentionPurger(
                 retention.deleteProfileReportsHandledBefore(cutoff)
             // After the reports, so the history of a target that has just lost its last one goes too.
             val actions = retention.deleteActionsWithoutReportsBefore(cutoff)
+            // A suspension for good of a member who withdrew is kept a year from the day the withdrawal is seen.
+            retention.markWithdrawnMembers(clock.instant())
             val suspensions = retention.deleteBunchSuspensionsEndedBefore(cutoff) +
                 retention.deleteMemberSuspensionsEndedBefore(cutoff)
             if (reports > 0 || actions > 0 || suspensions > 0) {

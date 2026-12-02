@@ -29,7 +29,7 @@ class BunchSuspensionRepository(
         )
     }.singleOrNull()
 
-    /** Suspends a bunch from [startedAt]. One that is under a suspension already is given a new one in its place. */
+    /** Suspends a bunch from [startedAt]. A suspension of it that is over by its time but not closed is closed. */
     fun suspend(
         bunchId: Long,
         period: SuspensionPeriod,

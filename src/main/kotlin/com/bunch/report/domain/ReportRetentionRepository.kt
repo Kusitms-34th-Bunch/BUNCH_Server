@@ -28,11 +28,22 @@ class ReportRetentionRepository(
 
     /** The suspensions of bunches whose last suspension ended before the given time. */
     fun deleteBunchSuspensionsEndedBefore(cutoff: Instant): Int =
-        jdbc.update(suspensionsOf("bunch_suspensions", "bunch_id"), parameters(cutoff))
+        jdbc.update(suspensionsOf("bunch_suspensions", "bunch_id", "NULL::timestamptz"), parameters(cutoff))
 
-    /** The suspensions of members whose last suspension ended before the given time. */
+    /**
+     * The suspensions of members whose last suspension ended before the given time. A suspension for good of a member
+     * who withdrew ends when the withdrawal was seen.
+     */
     fun deleteMemberSuspensionsEndedBefore(cutoff: Instant): Int =
-        jdbc.update(suspensionsOf("member_suspensions", "member_id"), parameters(cutoff))
+        jdbc.update(suspensionsOf("member_suspensions", "member_id", "o.withdrawn_seen_at"), parameters(cutoff))
+
+    /** Notes the day a member who is suspended for good was found to have withdrawn. Returns how many were noted. */
+    fun markWithdrawnMembers(now: Instant): Int = jdbc.update(
+        """UPDATE member_suspensions s SET withdrawn_seen_at = :now
+            WHERE s.released_at IS NULL AND s.ends_at IS NULL AND s.withdrawn_seen_at IS NULL
+                AND EXISTS (SELECT 1 FROM members m WHERE m.id = s.member_id AND m.account_status = 'WITHDRAWN')""",
+        MapSqlParameterSource("now", Timestamp.from(now))
+    )
 
     private fun parameters(cutoff: Instant) = MapSqlParameterSource("cutoff", Timestamp.from(cutoff))
 
@@ -42,15 +53,23 @@ class ReportRetentionRepository(
         // after the last release).
         fun suspensionsOf(
             table: String,
-            owner: String
+            owner: String,
+            endOfOneForGood: String
         ) = """
             DELETE FROM $table s
             WHERE NOT EXISTS (
                 SELECT 1 FROM $table o
                 WHERE o.$owner = s.$owner AND (
-                    (o.released_at IS NULL AND (o.ends_at IS NULL OR o.ends_at >= :cutoff))
-                    OR (o.released_at IS NOT NULL
-                        AND least(o.released_at, coalesce(o.ends_at, o.released_at)) >= :cutoff)
+                    CASE
+                        WHEN o.released_at IS NOT NULL THEN least(o.released_at, coalesce(o.ends_at, o.released_at))
+                        WHEN o.ends_at IS NOT NULL THEN o.ends_at
+                        ELSE $endOfOneForGood
+                    END IS NULL
+                    OR CASE
+                        WHEN o.released_at IS NOT NULL THEN least(o.released_at, coalesce(o.ends_at, o.released_at))
+                        WHEN o.ends_at IS NOT NULL THEN o.ends_at
+                        ELSE $endOfOneForGood
+                    END >= :cutoff
                 )
             )"""
 

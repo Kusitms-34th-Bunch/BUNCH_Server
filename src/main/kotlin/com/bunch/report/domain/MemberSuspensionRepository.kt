@@ -42,7 +42,7 @@ class MemberSuspensionRepository(
         Boolean::class.java
     )!!
 
-    /** Suspends a member from [startedAt]. One that is under a suspension already is given a new one in its place. */
+    /** Suspends a member from [startedAt]. A suspension of them that is over by its time but not closed is closed. */
     fun suspend(
         memberId: Long,
         period: SuspensionPeriod,

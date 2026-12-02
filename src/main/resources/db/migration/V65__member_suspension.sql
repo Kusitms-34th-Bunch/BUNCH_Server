@@ -15,6 +15,9 @@ CREATE TABLE member_suspensions (
     -- Set when an administrator released it, or when a new suspension took its place.
     released_at TIMESTAMPTZ,
     released_by BIGINT REFERENCES admin_accounts(id) ON DELETE SET NULL,
+    -- The day the purge saw that the member of a suspension for good had withdrawn. The suspension is kept a year from
+    -- then (9.3.21: for good, a year after the withdrawal); the day is the withdrawal to within the day of a run.
+    withdrawn_seen_at TIMESTAMPTZ,
     CONSTRAINT ck_member_suspension_end CHECK ((period = 'PERMANENT') = (ends_at IS NULL))
 );
 
