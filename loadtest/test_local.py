@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import subprocess
 import tempfile
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -59,6 +60,43 @@ class IsolationTest(unittest.TestCase):
         with patch.dict(local.os.environ, {"DOCKER_HOST": "ssh://remote.example"}, clear=True):
             with self.assertRaisesRegex(RuntimeError, "remote Docker"):
                 local.require_local_docker()
+
+    def test_failed_start_cleans_up_its_services(self):
+        with patch.object(local, "owned_pid", return_value=None), patch.object(local.socket, "socket"), \
+                patch.object(local, "start_app", side_effect=RuntimeError("build failed")), \
+                patch.object(local, "stop") as stop:
+            with self.assertRaisesRegex(RuntimeError, "build failed"):
+                local.start()
+            stop.assert_called_once()
+
+    def test_existing_app_is_not_stopped_by_repeated_start(self):
+        with patch.object(local, "owned_pid", return_value=123), patch.object(local, "stop") as stop:
+            with self.assertRaisesRegex(RuntimeError, "already running"):
+                local.start()
+            stop.assert_not_called()
+
+    def test_pid_persistence_failure_reaps_the_started_process(self):
+        process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
+        try:
+            with tempfile.TemporaryDirectory() as folder, patch.object(local, "RUNTIME", Path(folder)), \
+                    patch.object(local, "private_file", side_effect=OSError("disk full")):
+                with self.assertRaisesRegex(OSError, "disk full"):
+                    local.persist_process_pid(process)
+                self.assertIsNotNone(process.poll())
+                self.assertFalse((Path(folder) / "app.pid").exists())
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=5)
+
+    def test_invalid_pid_does_not_skip_compose_cleanup(self):
+        with tempfile.TemporaryDirectory() as folder:
+            runtime = Path(folder)
+            (runtime / "app.pid").write_text("partial")
+            with patch.object(local, "RUNTIME", runtime), patch.object(local, "compose") as compose:
+                with self.assertRaisesRegex(RuntimeError, "Invalid load-test PID"):
+                    local.stop()
+                compose.assert_called_once_with("stop")
 
 
 if __name__ == "__main__":

@@ -2,15 +2,22 @@
 \set ON_ERROR_STOP on
 BEGIN;
 DO $$
+DECLARE
+    application_table TEXT;
+    populated BOOLEAN;
 BEGIN
     IF current_database() <> 'bunch_loadtest' OR current_user <> 'bunch_loadtest' THEN
         RAISE EXCEPTION 'Load-test seed requires dedicated database and role';
     END IF;
-    IF EXISTS (SELECT 1 FROM members) OR EXISTS (SELECT 1 FROM bunches)
-        OR EXISTS (SELECT 1 FROM image_assets) OR EXISTS (SELECT 1 FROM photos)
-        OR EXISTS (SELECT 1 FROM bundles) THEN
-        RAISE EXCEPTION 'Load-test seed requires an empty database; no rows were changed';
-    END IF;
+    FOR application_table IN
+        SELECT tablename FROM pg_tables
+        WHERE schemaname = 'public' AND tablename <> 'flyway_schema_history'
+    LOOP
+        EXECUTE format('SELECT EXISTS (SELECT 1 FROM public.%I)', application_table) INTO populated;
+        IF populated THEN
+            RAISE EXCEPTION 'Load-test seed requires all application tables to be empty; no rows were changed';
+        END IF;
+    END LOOP;
 END $$;
 
 INSERT INTO members (id, role, signup_status, account_status, nickname, completed_at)

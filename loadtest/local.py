@@ -69,7 +69,10 @@ def owned_pid():
     path = RUNTIME / "app.pid"
     if not path.exists():
         return None
-    pid = int(path.read_text())
+    try:
+        pid = int(path.read_text())
+    except ValueError as error:
+        raise RuntimeError("Invalid load-test PID file; refusing to signal an unknown process") from error
     result = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True)
     if result.returncode:
         return None
@@ -78,12 +81,43 @@ def owned_pid():
     return pid
 
 
+def persist_process_pid(process):
+    temporary = RUNTIME / "app.pid.tmp"
+    try:
+        private_file(temporary, str(process.pid))
+        temporary.replace(RUNTIME / "app.pid")
+    except BaseException:
+        if process.poll() is None:
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait(timeout=5)
+        temporary.unlink(missing_ok=True)
+        raise
+
+
 def start():
     if owned_pid():
         raise RuntimeError("This load-test app is already running")
     for port in (18089, 18090):
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", port))
+    try:
+        start_app()
+    except BaseException:
+        try:
+            stop()
+        except (RuntimeError, OSError, subprocess.SubprocessError):
+            print("Startup cleanup failed; inspect only the load-test project", file=sys.stderr)
+        raise
+
+
+def start_app():
     compose("up", "-d", "--wait")
     env = clean_env()
     env["JAVA_HOME"] = java_home()
@@ -115,7 +149,7 @@ def start():
                                     "-Xms256m", "-Xmx512m", "-jar", str(ROOT / "build/libs/app.jar")],
                                    cwd=ROOT, env=env, stdout=output, stderr=subprocess.STDOUT,
                                    start_new_session=True)
-    private_file(RUNTIME / "app.pid", str(process.pid))
+    persist_process_pid(process)
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     for _ in range(120):
         if process.poll() is not None:
@@ -183,7 +217,11 @@ def seed():
 
 
 def stop():
-    pid = owned_pid()
+    try:
+        pid = owned_pid()
+    except RuntimeError:
+        compose("stop")
+        raise
     if pid:
         os.kill(pid, signal.SIGTERM)
         for _ in range(30):

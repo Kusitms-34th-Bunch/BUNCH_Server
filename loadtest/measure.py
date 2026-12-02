@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -67,6 +68,8 @@ def database_stats():
                                           "-d", "bunch_loadtest", "-Atc", query],
                                 env=clean_env(), capture_output=True, text=True, timeout=4, check=True)
         return json.loads(result.stdout)
+    except InterruptedError:
+        raise
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         return {"collection_error": type(error).__name__}
 
@@ -96,6 +99,38 @@ def observe(stop, path):
             stop.wait(max(0.1, 5 - (time.monotonic() - started)))
 
 
+def stop_process(process):
+    if process is None or process.poll() is not None:
+        return
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        process.wait(timeout=5)
+        return
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait(timeout=5)
+
+
+def observation_status(path, before, after):
+    try:
+        samples = [json.loads(line) for line in path.read_text().splitlines() if line]
+        errors = sum(len(sample.get("errors", [])) for sample in samples)
+        missing = sum(not sample.get("prometheus") or len(sample.get("docker", [])) != 2 for sample in samples)
+        complete = bool(samples) and not errors and not missing
+        complete = complete and "collection_error" not in before and "collection_error" not in after
+        return {"complete": complete, "samples": len(samples), "collection_errors": errors,
+                "missing_samples": missing}
+    except (OSError, ValueError, TypeError):
+        return {"complete": False, "collection_errors": 1}
+
+
+def interrupted_by_term(_signum, _frame):
+    raise InterruptedError("SIGTERM")
+
+
 def run_stage(k6, folder, name, script, settings, stage_duration):
     summary = folder / (name + ".json")
     row = {"name": name, "script": script, "settings": settings, "duration": stage_duration,
@@ -109,19 +144,28 @@ def run_stage(k6, folder, name, script, settings, stage_duration):
     stop = threading.Event()
     observer = threading.Thread(target=observe, args=(stop, folder / (name + "-observations.jsonl")), daemon=True)
     observer.start()
+    process = None
     try:
         seconds = int(stage_duration[:-1]) * (60 if stage_duration.endswith("m") else 1)
         with (folder / (name + ".log")).open("w") as output:
-            result = subprocess.run(command, cwd=ROOT, env=env, stdout=output, stderr=subprocess.STDOUT,
-                                    timeout=seconds + 90)
-        row["exit_code"] = result.returncode
+            process = subprocess.Popen(command, cwd=ROOT, env=env, stdout=output, stderr=subprocess.STDOUT,
+                                       start_new_session=True)
+            row["exit_code"] = process.wait(timeout=seconds + 90)
+        row["k6_exit_code"] = row["exit_code"]
+    except (KeyboardInterrupt, InterruptedError) as error:
+        row.update(exit_code=130 if isinstance(error, KeyboardInterrupt) else 143, interrupted=True)
     except (OSError, subprocess.TimeoutExpired) as error:
         row.update(exit_code=1, execution_error=type(error).__name__)
     finally:
+        stop_process(process)
         stop.set()
         observer.join(timeout=8)
     row["ended_at"] = now()
     row["database_after"] = database_stats()
+    row["observability"] = observation_status(folder / (name + "-observations.jsonl"),
+                                              row["database_before"], row["database_after"])
+    if not row["observability"]["complete"] and row["exit_code"] == 0:
+        row.update(exit_code=1, execution_error="observability_incomplete")
     try:
         metrics = json.loads(summary.read_text())["metrics"]
         row["aggregate"] = {key: metrics.get(key, {}).get("values", {}) for key in
@@ -159,14 +203,20 @@ def main():
                 "script_sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
                                   for p in (ROOT / "loadtest/k6").glob("*.js")}}
     save(folder / "index.json", manifest)
-    for name, script, settings, stage_duration in stages(args.suite, args.rates, args.duration):
-        row = run_stage(k6, folder, name, script, settings, stage_duration)
-        manifest["runs"].append(row)
-        save(folder / "index.json", manifest)
-        if row["exit_code"] != 0:
-            manifest.update(status="failed", ended_at=now())
+    signal.signal(signal.SIGTERM, interrupted_by_term)
+    try:
+        for name, script, settings, stage_duration in stages(args.suite, args.rates, args.duration):
+            row = run_stage(k6, folder, name, script, settings, stage_duration)
+            manifest["runs"].append(row)
             save(folder / "index.json", manifest)
-            return row["exit_code"] if row["exit_code"] > 0 else 1
+            if row["exit_code"] != 0:
+                manifest.update(status="interrupted" if row.get("interrupted") else "failed", ended_at=now())
+                save(folder / "index.json", manifest)
+                return row["exit_code"] if row["exit_code"] > 0 else 1
+    except (KeyboardInterrupt, InterruptedError) as error:
+        manifest.update(status="interrupted", ended_at=now())
+        save(folder / "index.json", manifest)
+        return 130 if isinstance(error, KeyboardInterrupt) else 143
     manifest.update(status="passed", ended_at=now())
     save(folder / "index.json", manifest)
     return 0

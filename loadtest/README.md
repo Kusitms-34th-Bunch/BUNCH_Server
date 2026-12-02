@@ -32,7 +32,8 @@ R2는 가짜 로컬 키로 URL 서명만 수행한다. 이미지 객체의 GET/P
 
 ## 테스트 데이터와 인증
 
-`seed.sql`은 DB·사용자 이름과 빈 테이블을 확인한 후 하나의 트랜잭션으로 데이터를 넣는다.
+`seed.sql`은 DB·사용자 이름과 Flyway 이력을 제외한 모든 public 테이블이 비어 있는지
+확인한 후 하나의 트랜잭션으로 데이터를 넣는다.
 기존 데이터 삭제·TRUNCATE·자동 reset은 없다. 재실행하면 거절하고 기존 데이터를 유지한다.
 
 | 데이터 | 규모 |
@@ -80,6 +81,8 @@ API별 대상은 `bunches`, `home`, `photos`, `feed`다. 모든 단계는 별도
 - 누락 반복은 부하 생성기가 목표를 만들지 못했다는 뜻이다. 서버 성능 합격으로 처리하지 않는다.
 - 스크립트는 외부 URL과 redirect를 거절한다. 실제 운영 URL로 재사용하는 도구가 아니다.
 - 어느 단계든 실패하면 runner는 후속 단계를 중지하고 k6의 실패 코드를 보존한다.
+- 관측 누락·수집 오류도 통과로 처리하지 않는다. `k6_exit_code`와 관측 실패를 구분해 보존한다.
+- SIGINT/SIGTERM 중단 시 실행한 k6 프로세스 그룹을 정리하고 terminal `interrupted` 상태를 남긴다.
 
 기본 측정은 약 31분이다. 실행 결과 디렉터리는 덮어쓰지 않는다. 별도 검증은 다른 이름을 쓴다.
 
@@ -128,6 +131,7 @@ k6 검증은 실제 바이너리와 로컬 fixture가 필요하며, 준비되지
 
 ## 참고
 
+- [2026-12-03 로컬 측정 결과](results/2026-12-03-local-baseline.md) · [집계 CSV](results/2026-12-03-local-baseline.csv)
 - [BOTEM loadtest](https://github.com/KUSITMS-BOTEM/BOTEM-BE/tree/develop/loadtest)
 - [k6 arrival rate](https://grafana.com/docs/k6/latest/using-k6/scenarios/executors/constant-arrival-rate/)
 - [k6 thresholds](https://grafana.com/docs/k6/latest/using-k6/thresholds/)

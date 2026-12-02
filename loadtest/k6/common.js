@@ -283,8 +283,9 @@ function hasPhotosData(data) {
         return false;
     }
 
-    const photo = data.photos[0];
-    return photo !== null && typeof photo === 'object' && hasPositiveNumber(photo.photoId) && hasText(photo.thumbnailUrl);
+    return data.photos.every(
+        (photo) => photo && typeof photo === 'object' && isPositiveId(photo.photoId) && hasText(photo.thumbnailUrl)
+    );
 }
 
 function hasFeedData(data) {
@@ -298,14 +299,15 @@ function hasFeedData(data) {
         return false;
     }
 
-    return data.items.some(
-        (item) =>
-            item &&
-            item.type === 'BUNDLE' &&
-            item.bundle &&
-            typeof item.bundle === 'object' &&
-            hasPositiveNumber(item.bundle.id)
-    );
+    const validItems = data.items.every((item) => {
+        if (!item || typeof item !== 'object') return false;
+        if (item.type === 'FOLLOWING_CAUGHT_UP') return true;
+        if (item.type === 'ADVERTISEMENT') {
+            return item.advertisement && isPositiveId(item.advertisement.id) && hasText(item.advertisement.photoUrl);
+        }
+        return item.type === 'BUNDLE' && item.bundle && typeof item.bundle === 'object' && isPositiveId(item.bundle.id);
+    });
+    return validItems && data.items.filter((item) => item.type === 'BUNDLE').length === data.bundleCount;
 }
 
 function pageIds(api, data) {
@@ -316,7 +318,6 @@ function pageIds(api, data) {
     if (api === 'photos' && Array.isArray(data.photos)) {
         return data.photos
             .map((photo) => photo && photo.photoId)
-            .filter((photoId) => isPositiveId(photoId))
             .map((photoId) => String(photoId));
     }
 
@@ -324,7 +325,6 @@ function pageIds(api, data) {
         return data.items
             .filter((item) => item && item.type === 'BUNDLE' && item.bundle)
             .map((item) => item.bundle.id)
-            .filter((bundleId) => isPositiveId(bundleId))
             .map((bundleId) => String(bundleId));
     }
 

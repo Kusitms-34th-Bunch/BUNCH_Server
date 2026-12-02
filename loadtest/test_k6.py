@@ -1,5 +1,6 @@
 """Exercise the actual k6 guardrails against a local stub, without the app."""
 import http.server
+import json
 import os
 from pathlib import Path
 import shutil
@@ -56,6 +57,40 @@ class K6GuardsTest(unittest.TestCase):
             server.shutdown()
             server.server_close()
             thread.join(timeout=2)
+
+    def test_malformed_later_item_cannot_hide_behind_valid_first_item(self):
+        payloads = {
+            "photos": {"totalCount": 2, "photos": [{"photoId": 1, "thumbnailUrl": "local-only"}, None]},
+            "feed": {"bundleCount": 1, "items": [{"type": "BUNDLE", "bundle": {"id": 1}},
+                                                 {"type": "INVALID"}]},
+        }
+        for api, data in payloads.items():
+            with self.subTest(api=api):
+                body = json.dumps({"success": True, "data": data}).encode()
+
+                class MalformedPageHandler(http.server.BaseHTTPRequestHandler):
+                    def do_GET(self):
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/json")
+                        self.send_header("Content-Length", str(len(body)))
+                        self.end_headers()
+                        self.wfile.write(body)
+
+                    def log_message(self, *_args):
+                        pass
+
+                server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), MalformedPageHandler)
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    result = self.run_k6("run", "loadtest/k6/api-baseline.js",
+                                         BASE_URL=f"http://127.0.0.1:{server.server_port}",
+                                         API=api, RATE="1", DURATION="1s")
+                    self.assertNotEqual(result.returncode, 0)
+                finally:
+                    server.shutdown()
+                    server.server_close()
+                    thread.join(timeout=2)
 
 
 if __name__ == "__main__":

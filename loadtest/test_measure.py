@@ -1,6 +1,8 @@
 import importlib.util
 from pathlib import Path
 import sys
+import tempfile
+import subprocess
 import unittest
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -10,6 +12,27 @@ SPEC.loader.exec_module(measure)
 
 
 class MeasurementPlanTest(unittest.TestCase):
+    def test_missing_or_failed_telemetry_cannot_pass(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "observations.jsonl"
+            path.write_text('{"prometheus":["metric 1"],"docker":[{},{}],"errors":[]}\n')
+            self.assertTrue(measure.observation_status(path, {}, {})["complete"])
+            self.assertFalse(measure.observation_status(path, {"collection_error": "timeout"}, {})["complete"])
+            path.write_text('{"prometheus":[],"docker":[],"errors":["timeout"]}\n')
+            self.assertFalse(measure.observation_status(path, {}, {})["complete"])
+            path.write_text("")
+            self.assertFalse(measure.observation_status(path, {}, {})["complete"])
+
+    def test_process_group_is_terminated_and_reaped(self):
+        process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
+        try:
+            measure.stop_process(process)
+            self.assertIsNotNone(process.poll())
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=5)
+
     def test_full_suite_has_isolated_stages(self):
         stages = list(measure.stages("all", [5, 10, 20], "120s"))
         self.assertEqual(len(stages), 17)
