@@ -18,7 +18,8 @@ B는 페이지·FOLLOWING/PUBLIC 경계를 넘는 누적 6번들 간격으로 sl
 생략한 슬롯은 placements에 없으며 lastAdId는 마지막 실제 노출 ID를 유지한다.
 광고는 번들 page size에 포함하지 않고 bundleCount=0이면 광고를 반환하지 않는다.
 
-매 호출 DB에서 활성 광고 중 회원 개인 숨김을 제외한 후보를 새로 읽는다.
+매 호출 DB에서 노출 중인 광고(활성이고 노출 기간 안. 기간이 없는 광고는 활성이면 노출) 중
+회원 개인 숨김을 제외한 후보를 새로 읽는다. 기간은 [어드민 번치 스팟](admin-spot.md)이 정한다.
 응답 안에서 아직 뽑지 않은 후보 중 직전 광고를 제외하고 균등 선택한다.
 후보를 모두 쓰면 새 풀을 시작한다. 직전 ID만 남아 대안이 없으면 슬롯을 생략한다.
 결과 캐시·고정 시퀀스가 없으므로 동일 페이지 재요청의 광고는 달라도 된다.
@@ -27,8 +28,9 @@ B는 페이지·FOLLOWING/PUBLIC 경계를 넘는 누적 6번들 간격으로 sl
 선택적 `jdk.random` 모듈이 필요한 `RandomGenerator.getDefault()`에 의존하지 않는다.
 선택한 장소들의 현재 번치 핀 상태는 G의 findForPlaces 배치 API로 조회한다.
 
-광고 응답: `{id, name, introduction, photoUrl, tags, externalLink, place,
+광고 응답: `{id, name, introduction, locationGuide, photoUrl, tags, externalLink, place,
 pinned, pinId, canPin}`, place는 `{provider, externalId, name, address}`다.
+`locationGuide`(위치 안내)는 #283에서 추가했고 이전 광고는 null이다. 올린 사진의 `photoUrl`은 서명 URL이다.
 외부 링크는 null이면 동작 없음. 소속 0개는 조회 가능하며 canPin=false다.
 현재 ACTIVE 계정·가입 완료를 매 요청 검사한다.
 
@@ -54,7 +56,8 @@ RESOURCE_001/404, 미가입 AUTH_015/403, 비활성 계정 AUTH_001/401,
 
 ## DB 관리
 
-V29에서 광고와 개인 숨김을 만든다. 운영자 API·새 의존성은 추가하지 않는다.
+V29에서 광고와 개인 숨김을 만든다. 등록·수정은 #283의 [어드민 번치 스팟](admin-spot.md) API가 하며,
+V67이 올린 사진·위치 안내·노출 기간을 추가했다. 아래 SQL은 그 전의 방식이다.
 장소는 공용 PlaceDetails.of와 같은 provider·외부 ID·이름·주소 계약이다.
 광고를 하드 삭제하면 개인 숨김은 CASCADE, 기존 핀의 광고 ID는 논리 참조로 남기고
 장소 스냅샷은 보존한다. 평상시 운영은 active=false로 중단한다.

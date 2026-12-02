@@ -6,6 +6,8 @@ data class AdvertisementResponse(
     val id: Long,
     val name: String,
     val introduction: String,
+    /** How to get there. An advertisement made before it was asked for has none. */
+    val locationGuide: String?,
     val photoUrl: String,
     val tags: List<String>,
     val externalLink: String?,

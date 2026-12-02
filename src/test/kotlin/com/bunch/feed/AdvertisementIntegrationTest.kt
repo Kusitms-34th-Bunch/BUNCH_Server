@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
+import java.time.Instant
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -68,17 +69,17 @@ class AdvertisementIntegrationTest : BunchIntegrationSupport() {
         val first = advertisement()
         val second = advertisement()
         val inactive = advertisement(active = false)
-        assertThat(rows.findEligible(visitor).map { it.id }).containsExactly(first, second)
+        assertThat(rows.findEligible(visitor, Instant.now()).map { it.id }).containsExactly(first, second)
         advertisements.hide(visitor, first)
-        assertThat(rows.findEligible(visitor).map { it.id }).containsExactly(second)
+        assertThat(rows.findEligible(visitor, Instant.now()).map { it.id }).containsExactly(second)
         jdbc.update("UPDATE feed_advertisements SET active = true, introduction = '새 소개' WHERE id = ?", inactive)
-        assertThat(rows.findEligible(visitor).map { it.id }).containsExactly(second, inactive)
-        assertThat(rows.findEligible(visitor).last().introduction).isEqualTo("새 소개")
-        assertThat(rows.findEligible(visitor).last().tags).containsExactly("예약 가능", "4인")
-        assertThat(rows.findEligible(visitor).last().externalLink).isNull()
-        assertThat(rows.findEligible(visitor).last().place().provider).isEqualTo("kakao")
+        assertThat(rows.findEligible(visitor, Instant.now()).map { it.id }).containsExactly(second, inactive)
+        assertThat(rows.findEligible(visitor, Instant.now()).last().introduction).isEqualTo("새 소개")
+        assertThat(rows.findEligible(visitor, Instant.now()).last().tags).containsExactly("예약 가능", "4인")
+        assertThat(rows.findEligible(visitor, Instant.now()).last().externalLink).isNull()
+        assertThat(rows.findEligible(visitor, Instant.now()).last().place().provider).isEqualTo("kakao")
         jdbc.update("UPDATE feed_advertisements SET active = false WHERE id = ?", second)
-        assertThat(rows.findEligible(visitor).map { it.id }).containsExactly(inactive)
+        assertThat(rows.findEligible(visitor, Instant.now()).map { it.id }).containsExactly(inactive)
     }
 
     @Test
@@ -91,14 +92,14 @@ class AdvertisementIntegrationTest : BunchIntegrationSupport() {
         advertisements.hide(actor, ad)
         advertisements.hide(actor, ad)
         assertThat(count("feed_advertisement_hides")).isEqualTo(1)
-        assertThat(rows.findEligible(actor)).isEmpty()
-        assertThat(rows.findEligible(colleague).map { it.id }).containsExactly(ad)
+        assertThat(rows.findEligible(actor, Instant.now())).isEmpty()
+        assertThat(rows.findEligible(colleague, Instant.now()).map { it.id }).containsExactly(ad)
         create(actor)
         jdbc.update("UPDATE feed_advertisements SET name = '갱신', active = false WHERE id = ?", ad)
         advertisements.hide(actor, ad)
         jdbc.update("UPDATE feed_advertisements SET active = true WHERE id = ?", ad)
-        assertThat(rows.findEligible(actor)).isEmpty()
-        assertThat(rows.findEligible(colleague).single().name).isEqualTo("갱신")
+        assertThat(rows.findEligible(actor, Instant.now())).isEmpty()
+        assertThat(rows.findEligible(colleague, Instant.now()).single().name).isEqualTo("갱신")
     }
 
     @Test
@@ -149,7 +150,7 @@ class AdvertisementIntegrationTest : BunchIntegrationSupport() {
             }
         }.isInstanceOf(IllegalStateException::class.java)
         assertThat(rows.isHidden(visitor, ad)).isFalse()
-        assertThat(rows.findEligible(visitor).map { it.id }).containsExactly(ad)
+        assertThat(rows.findEligible(visitor, Instant.now()).map { it.id }).containsExactly(ad)
     }
 
     @Test
