@@ -4,6 +4,7 @@ import com.bunch.global.image.ImageUrls
 import com.bunch.bunch.domain.BunchRepository
 import com.bunch.bunch.domain.MembershipStatus
 import com.bunch.bunch.domain.BunchMembershipRepository
+import com.bunch.bunch.service.BunchSuspensionGuard
 import com.bunch.bundle.domain.*
 import com.bunch.bundle.dto.*
 import com.bunch.global.exception.BusinessException
@@ -65,6 +66,7 @@ class BundleService(
     private val recommendations: RecommendationService,
     private val notifications: NotificationWriter,
     private val pushJobs: PushJobWriter,
+    private val suspensionGuard: BunchSuspensionGuard,
     private val clock: Clock
 ) {
     @Transactional
@@ -72,6 +74,8 @@ class BundleService(
         access.lockBunch(actor.memberId, bunchId)
         val fingerprint = fingerprint(request)
         replay(actor.memberId, bunchId, "CREATE", key, fingerprint)?.let { return snapshot(it, actor.memberId) }
+        // A suspended bunch makes no bundle (admin specification 9.3.12).
+        suspensionGuard.requireNotSuspended(bunchId)
         if (memberships.countByBunchIdAndStatus(bunchId) < 2) fail(ErrorCode.BUNDLE_LIMIT_EXCEEDED)
         if (bundles.countByBunchIdAndStatus(bunchId, BundleStatus.DRAFT) >= 10) {
             fail(ErrorCode.BUNDLE_LIMIT_EXCEEDED)
@@ -512,6 +516,8 @@ class BundleService(
             remember(actor.memberId, bundle, operation, key, fingerprint)
             return snapshot(bundle, actor.memberId)
         }
+        // A suspended bunch does not publish one it made before (admin specification 9.3.12).
+        suspensionGuard.requireNotSuspended(bunchId)
         access.requireParticipant(actor.memberId, bundle)
         val dictionary = profanity.current()
         val profanityState = draftProfanity(bundle, dictionary)

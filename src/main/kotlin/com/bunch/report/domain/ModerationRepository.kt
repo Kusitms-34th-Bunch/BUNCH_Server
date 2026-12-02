@@ -59,6 +59,66 @@ class ModerationRepository(
         jdbc.update(sql, MapSqlParameterSource("kind", kind).addValue("targetId", targetId))
     }
 
+    /**
+     * Gives the reports of a bunch that are not handled yet the state, and returns the reason of the latest of them,
+     * or null when there was none.
+     */
+    fun closeProfileReports(
+        bunchId: Long,
+        status: ReportStatus,
+        reviewedAt: Instant
+    ): BunchReportReason? = jdbc.query(
+        """WITH closed AS (
+                UPDATE bunch_profile_reports SET status = :status, reviewed_at = :reviewedAt
+                WHERE target_bunch_id = :bunchId AND status IN ('RECEIVED', 'REVIEWING')
+                RETURNING id, reason, created_at
+            )
+            SELECT reason FROM closed ORDER BY created_at DESC, id DESC LIMIT 1""",
+        MapSqlParameterSource("bunchId", bunchId)
+            .addValue("status", status.name)
+            .addValue("reviewedAt", Timestamp.from(reviewedAt))
+    ) { row, _ -> BunchReportReason.valueOf(row.getString("reason")) }.singleOrNull()
+
+    /** The reason most of the reports of a bunch gave, and of those as often given the one given last (9.3.14). */
+    fun findMostReportedProfileReason(bunchId: Long): BunchReportReason? = jdbc.query(
+        """SELECT reason FROM bunch_profile_reports WHERE target_bunch_id = :bunchId
+            GROUP BY reason ORDER BY count(*) DESC, max(created_at) DESC, max(id) DESC LIMIT 1""",
+        MapSqlParameterSource("bunchId", bunchId)
+    ) { row, _ -> BunchReportReason.valueOf(row.getString("reason")) }.singleOrNull()
+
+    /**
+     * How many reports that are not handled yet a suspension of the bunch closes besides those of the target it is
+     * asked for on (9.3.18 logic 3): the reports of its bundles, of the comments under them and of the bunch.
+     * [kind] is BUNDLE or BUNCH.
+     */
+    fun countBunchScopeReports(
+        bunchId: Long,
+        kind: String,
+        targetId: Long
+    ): Int = jdbc.queryForObject(
+        """SELECT (SELECT count(*) FROM social_content_reports r
+                    WHERE r.status IN ('RECEIVED', 'REVIEWING') AND $IN_BUNCH_SCOPE
+                        AND NOT (r.target_kind = :kind AND r.target_id = :targetId))
+                + (SELECT count(*) FROM bunch_profile_reports r
+                    WHERE r.status IN ('RECEIVED', 'REVIEWING') AND r.target_bunch_id = :bunchId
+                        AND :kind <> 'BUNCH')""",
+        MapSqlParameterSource("bunchId", bunchId).addValue("kind", kind).addValue("targetId", targetId),
+        Int::class.java
+    )!!
+
+    /**
+     * Closes the reports that are not handled yet of the bundles of the bunch, of the comments under them and of the
+     * bunch itself, and notes it once for each target (9.3.18 logic 4).
+     */
+    fun closeBunchScopeReports(
+        bunchId: Long,
+        now: Instant
+    ) {
+        val parameters = MapSqlParameterSource("bunchId", bunchId).addValue("now", Timestamp.from(now))
+        jdbc.update(CLOSE_BUNCH_CONTENT, parameters)
+        jdbc.update(CLOSE_BUNCH_PROFILE, parameters)
+    }
+
     fun record(
         action: ModerationActionType,
         kind: String,
@@ -67,12 +127,13 @@ class ModerationRepository(
         reason: BunchReportReason?,
         memo: String?,
         adminId: Long,
-        createdAt: Instant
+        createdAt: Instant,
+        period: SuspensionPeriod? = null
     ) {
         jdbc.update(
             """INSERT INTO moderation_actions
-                    (action, target_kind, target_id, target_member_id, reason, memo, admin_id, created_at)
-                VALUES (:action, :kind, :targetId, :memberId, :reason, :memo, :adminId, :createdAt)""",
+                    (action, target_kind, target_id, target_member_id, reason, memo, admin_id, created_at, period)
+                VALUES (:action, :kind, :targetId, :memberId, :reason, :memo, :adminId, :createdAt, :period)""",
             MapSqlParameterSource("action", action.name)
                 .addValue("kind", kind)
                 .addValue("targetId", targetId)
@@ -81,6 +142,7 @@ class ModerationRepository(
                 .addValue("memo", memo)
                 .addValue("adminId", adminId)
                 .addValue("createdAt", Timestamp.from(createdAt))
+                .addValue("period", period?.name)
         )
     }
 
@@ -89,7 +151,7 @@ class ModerationRepository(
         kind: String,
         targetId: Long
     ): List<ModerationEntry> = jdbc.query(
-        """SELECT action, reason, memo, created_at FROM moderation_actions
+        """SELECT action, reason, memo, period, created_at FROM moderation_actions
             WHERE target_kind = :kind AND target_id = :targetId ORDER BY created_at DESC, id DESC""",
         MapSqlParameterSource("kind", kind).addValue("targetId", targetId)
     ) { row, _ ->
@@ -97,6 +159,7 @@ class ModerationRepository(
             action = ModerationActionType.valueOf(row.getString("action")),
             reason = row.getString("reason")?.let(BunchReportReason::valueOf),
             memo = row.getString("memo"),
+            period = row.getString("period")?.let(SuspensionPeriod::valueOf),
             createdAt = row.getTimestamp("created_at").toInstant()
         )
     }
@@ -113,6 +176,39 @@ class ModerationRepository(
         jdbc.update(CLOSE_REMOVED_BUNCHES, MapSqlParameterSource("now", Timestamp.from(now)))
 
     private companion object {
+        // The reports of bundles of the bunch and of comments under them; `r` is a report of a bundle or comment.
+        const val IN_BUNCH_SCOPE = """(
+                (r.target_kind = 'BUNDLE' AND EXISTS (
+                    SELECT 1 FROM bundles b WHERE b.id = r.target_id AND b.bunch_id = :bunchId))
+                OR (r.target_kind = 'COMMENT' AND EXISTS (
+                    SELECT 1 FROM social_comments c JOIN bundles b ON b.id = c.bundle_id
+                    WHERE c.id = r.target_id AND b.bunch_id = :bunchId)))"""
+
+        const val CLOSE_BUNCH_CONTENT = """
+            WITH closed AS (
+                UPDATE social_content_reports r SET status = 'ACTIONED', reviewed_at = :now
+                WHERE r.status IN ('RECEIVED', 'REVIEWING') AND $IN_BUNCH_SCOPE
+                RETURNING r.id, r.target_kind, r.target_id, r.reason, r.created_at
+            )
+            INSERT INTO moderation_actions (action, target_kind, target_id, target_member_id, reason, created_at)
+            SELECT DISTINCT ON (closed.target_kind, closed.target_id)
+                'SUSPEND_BULK', closed.target_kind, closed.target_id, m.member_id, closed.reason, :now
+            FROM closed
+            LEFT JOIN report_snapshots s ON s.content_report_id = closed.id
+            LEFT JOIN report_snapshot_members m ON m.snapshot_id = s.id AND m.role = 'AUTHOR'
+            ORDER BY closed.target_kind, closed.target_id, closed.created_at DESC, closed.id DESC"""
+
+        const val CLOSE_BUNCH_PROFILE = """
+            WITH closed AS (
+                UPDATE bunch_profile_reports SET status = 'ACTIONED', reviewed_at = :now
+                WHERE target_bunch_id = :bunchId AND status IN ('RECEIVED', 'REVIEWING')
+                RETURNING id, reason, created_at
+            )
+            INSERT INTO moderation_actions (action, target_kind, target_id, reason, created_at)
+            SELECT 'SUSPEND_BULK', 'BUNCH', :bunchId,
+                (SELECT reason FROM closed ORDER BY created_at DESC, id DESC LIMIT 1), :now
+            WHERE EXISTS (SELECT 1 FROM closed)"""
+
         const val START_CONTENT_REVIEW = """
             UPDATE social_content_reports SET status = 'REVIEWING'
             WHERE target_kind = :kind AND target_id = :targetId AND status = 'RECEIVED'"""

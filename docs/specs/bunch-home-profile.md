@@ -55,7 +55,9 @@ query의 `viewerBunchId`·`currentBunchId` 선택 정책을 대체한다. 이 �
   `BunchHomeResponse`를 반환한다. 별도 외부 조회 경로나 응답 wrapper를 제공하지 않는다.
 - 응답은 기존 `BunchHomeResponse` 필드에 `currentBunchId`, `accessScope`,
   `canViewBundles`, `canViewMembers`, `canViewRelations`, `followState`, `followId`,
-  `isCurrentBunch`를 포함한다. `followState`·`followId`는 서버 현재 번치→대상 번치
+  `isCurrentBunch`, `suspension`을 포함한다. `suspension`은 그 번치가 운영 정책으로 이용 정지 중일 때 **번치 멤버(`INTERNAL`)에게만**
+  `{endsAt, permanent}`(영구 정지는 `endsAt: null`, `permanent: true`)이고 아니면 `null`이다(어드민 명세 9.3.12 로직 3).
+  `followState`·`followId`는 서버 현재 번치→대상 번치
   관계이며, 현재 번치가 없거나 자기 대상이면 각각 `NONE`·`null`이다. `isCurrentBunch`는
   `currentBunchId == bunch.id`일 때만 `true`이고, 다른 자신의 ACTIVE 소속을 조회한
   `EXTERNAL` 응답에서는 `false`다.

@@ -4,6 +4,7 @@ import java.time.Instant
 
 /** A reported bundle as it is now. The images are the keys of the stored files. */
 data class BundleTargetRow(
+    val bunchId: Long,
     val title: String,
     val publishedAt: Instant?,
     val bunchName: String,

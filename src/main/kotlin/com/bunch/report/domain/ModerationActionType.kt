@@ -11,5 +11,14 @@ enum class ModerationActionType {
     AUTHOR_DELETED,
 
     /** Its writer withdrew from the service; the system closed the reports. */
-    AUTHOR_WITHDRAWN
+    AUTHOR_WITHDRAWN,
+
+    /** A bunch was suspended (admin specification 9.3.12); a reported bundle is deleted with it (9.3.18). */
+    SUSPEND,
+
+    /** The reports of a bunch that were closed because it was suspended (9.3.18 logic 4). */
+    SUSPEND_BULK,
+
+    /** An administrator released a suspension before its end (9.2.10). */
+    SUSPEND_RELEASE
 }

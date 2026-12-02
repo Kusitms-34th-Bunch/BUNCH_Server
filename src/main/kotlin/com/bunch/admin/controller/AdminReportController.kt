@@ -3,6 +3,7 @@ package com.bunch.admin.controller
 import com.bunch.admin.controller.AdminResponses.noStore
 import com.bunch.admin.dto.AdminReportActionRequest
 import com.bunch.admin.dto.AdminReportDetailResponse
+import com.bunch.admin.dto.AdminSuspensionPreviewResponse
 import com.bunch.admin.service.AdminReportActionService
 import com.bunch.admin.service.AdminReportDetailService
 import com.bunch.admin.service.AdminReportListService
@@ -78,9 +79,15 @@ class AdminReportController(
         @RequestBody
         body: AdminReportActionRequest
     ): ResponseEntity<ApiResponse<Unit?>> {
-        actions.act(admin.adminId, reportNo, body.action, body.memo)
+        actions.act(admin.adminId, reportNo, body.action, body.memo, body.period)
         return noStore(null)
     }
+
+    @GetMapping("/{reportNo}/suspension-preview")
+    fun suspensionPreview(
+        @PathVariable
+        reportNo: Long
+    ) = noStore(AdminSuspensionPreviewResponse(actions.suspensionPreview(reportNo)))
 
     @PostMapping("/{reportNo}/unhide")
     fun unhide(

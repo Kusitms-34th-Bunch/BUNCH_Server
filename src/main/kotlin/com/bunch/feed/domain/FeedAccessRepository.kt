@@ -48,7 +48,10 @@ interface FeedAccessRepository : Repository<Bundle, Long> {
         """
 
         const val PUBLISHED_ACCESS = PUBLISHED_VISIBILITY + """
-            and (bundle.hiddenAt is null or bunch.id = :currentBunchId)
+            and ((bundle.hiddenAt is null and not exists (select suspension.id from BunchSuspension suspension where
+                suspension.bunchId = bundle.bunchId and suspension.releasedAt is null
+                and (suspension.endsAt is null or suspension.endsAt > current_timestamp)))
+                or bunch.id = :currentBunchId)
             and not exists (select hide.id from FeedContentHide hide where
                 hide.targetKind = com.bunch.feed.domain.FeedContentKind.BUNDLE and hide.targetId = bundle.id
                 and hide.reporterBunchId is null)

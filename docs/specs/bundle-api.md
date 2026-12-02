@@ -694,6 +694,7 @@ nickname/imageUrl/profileAvailable을 제공한다. 비활성 작성자는 conte
 | 400 | `COMMON_003` | 최종 저장·발행 입력에 금칙어가 있음 | `{"fields":["title","comments"],"commentMemberIds":[123]}`처럼 위반 필드와 코멘트 member ID를 포함할 수 있음. 적발 단어는 포함하지 않음 |
 | 401 | `AUTH_001` | access JWT·활성 session 없음 | null |
 | 403 | `AUTH_002` | 번치 소속·작업 권한 없음 | null |
+| 403 | `BUNCH_012` | 운영 정책으로 이용 정지 중인 번치의 번들 만들기·발행(어드민 명세 9.3.12). 이미 만든 초안은 남는다 | `{"endsAt":종료 시각 또는 null,"permanent":영구 여부}` |
 | 404 | `RESOURCE_001` | 없는 번들·번들 사진 또는 경로 번치와 다른 번들 | null |
 | 409 | `REQUEST_001` | 같은 idempotency key의 fingerprint 불일치 | null |
 | 409 | `BUNDLE_001` | 번치 인원 부족·초안 10개 초과 | null |
