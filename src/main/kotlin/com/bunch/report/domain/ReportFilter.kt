@@ -7,5 +7,7 @@ data class ReportFilter(
     val status: ReportStatus,
     val type: ReportTargetType?,
     val reason: BunchReportReason?,
-    val query: String?
+    val query: String?,
+    // Of the handled ones only (9.3.2 item 9).
+    val result: ReportResult? = null
 )

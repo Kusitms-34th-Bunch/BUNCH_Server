@@ -37,6 +37,8 @@ data class ReportEntry(
     val detail: String?,
     val reporterBunchName: String?,
     val reporterNickname: String?,
+    // A reporter who withdrew is shown as a member who withdrew (9.3.3).
+    val reporterWithdrawn: Boolean,
     val reportedAt: Instant,
     val status: ReportStatus,
     val reviewedAt: Instant?
