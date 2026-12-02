@@ -155,7 +155,19 @@ data class AdminReceivedReportListResponse(
     // All the received reports, whatever the filters are.
     val totalCount: Long,
     val statusCounts: Map<ReportStatus, Long>,
-    val nextCursor: String?
+    val nextCursor: String?,
+    // The bunch whose reports these are; null in the reports of a member.
+    val bunch: AdminReceivedBunch?
+)
+
+/** What the head of the reports of a bunch tells (9.2.9). A bunch that was never suspended has no detail to read. */
+data class AdminReceivedBunch(
+    val bunchId: Long,
+    val name: String?,
+    val status: AdminAccountState,
+    val deleted: Boolean,
+    val adminNickname: String?,
+    val memberCount: Int
 )
 
 data class AdminReceivedReport(
