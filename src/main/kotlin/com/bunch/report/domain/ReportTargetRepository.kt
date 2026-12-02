@@ -150,10 +150,15 @@ class ReportTargetRepository(
         ) { row, _ -> SnapshotMember(row.getString("role"), row.getLong("member_id"), row.getString("nickname")) }
 
         return jdbc.query(
-            "SELECT target_bunch_name, content::text AS content FROM report_snapshots WHERE id = :id",
+            "SELECT target_bunch_id, target_bunch_name, content::text AS content FROM report_snapshots WHERE id = :id",
             parameters
         ) { row, _ ->
-            StoredSnapshot(row.getString("target_bunch_name"), row.getString("content"), members)
+            StoredSnapshot(
+                row.getLong("target_bunch_id").takeUnless { row.wasNull() },
+                row.getString("target_bunch_name"),
+                row.getString("content"),
+                members
+            )
         }.singleOrNull()
     }
 }
