@@ -58,6 +58,8 @@ data class AdminReportDetailResponse(
 )
 
 data class AdminBundleTarget(
+    // The bunch of the bundle, to read its reports by (9.3.15); null when it is not known any more.
+    val bunchId: Long?,
     val title: String?,
     val bunchName: String?,
     val bunchImageUrl: String?,
@@ -132,7 +134,9 @@ data class AdminAccumulation(
     val threshold: Int,
     // The latest ones, at most three, and how many more there are.
     val recent: List<AdminAccumulationEntry>,
-    val moreCount: Int
+    val moreCount: Int,
+    // What the writer, or the bunch, deleted after it was reported, over the same range (9.3.14 logic 6).
+    val selfDeletedCount: Long
 )
 
 data class AdminAccumulationEntry(
