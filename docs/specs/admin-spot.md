@@ -1,0 +1,80 @@
+# 어드민 번치 스팟 등록·수정 서버·DB 계약
+
+이슈 #283. 원문은 어드민 기능명세 9.4.5~9.4.12와 9.4.13의 수정(ADMIN-04)이다. BUNCH SPOT은 피드 광고 카드
+([피드 광고](feed-ads.md))다. 모든 API는 관리자 인증이 필요하다([관리자 인증](admin-auth.md)).
+목록·상세 Drawer·노출 중지(9.4.1~9.4.4, 9.4.13, 9.4.14)와 성과 집계는 이 이슈의 범위가 아니다.
+
+## API
+
+| 메서드·경로 | 용도 |
+| --- | --- |
+| `POST /api/v1/admin/spots` | 새 스팟을 임시 저장하거나 등록 |
+| `PUT /api/v1/admin/spots/{spotId}` | 임시 저장 이어 쓰기·등록, 등록한 스팟 수정 |
+| `GET /api/v1/admin/spots/{spotId}` | 작성·수정 화면을 채울 값 |
+
+`POST`·`PUT`은 `multipart/form-data`다. `spot` 파트(`application/json`, 필수)와 `photo` 파트(선택)를 보낸다.
+폼 전체를 보내며, 보내지 않은 값은 비운다. 사진만은 보내지 않으면 저장한 것을 유지한다.
+
+### spot 파트
+
+| 필드 | 등록 | 제한 |
+| --- | --- | --- |
+| `mode` | 필수 | `DRAFT`(임시 저장), `REGISTER`(등록·수정) |
+| `name` | 필수 | 장소명 15자 |
+| `introduction` | 필수 | 한 줄 소개 20자 |
+| `tags` | 선택 | 4개, 각 10자, 중복·빈 값 불가 |
+| `place` | 필수 | `{provider, externalId, name, address}`. 화면의 장소 검색에서 고른 값([장소 입력](place-search.md)) |
+| `locationGuide` | 필수 | 위치 안내 25자 |
+| `externalLink` | 선택 | 등록할 때 `https://`로 시작해야 한다. 2048자 |
+| `startDate`, `endDate` | 필수 | `YYYY-MM-DD`(한국 시간). 종료일은 시작일 이후 |
+| `removePhoto` | 선택 | 임시 저장한 사진을 지운다 |
+
+글자 수는 앞뒤 공백을 뺀 grapheme 수다. 길이·태그 제한은 임시 저장에도 적용한다.
+
+### 응답
+
+`{id, status, name, introduction, tags, locationGuide, externalLink, place, startDate, endDate, photoUrl,
+createdAt, updatedAt}`. `status`는 `DRAFT`, `SCHEDULED`, `LIVE`, `ENDED`다. 임시 저장은 비어 있는 값이 `null`이다.
+`photoUrl`은 서명 URL(2시간)이며, 이전 방식의 광고는 저장된 주소 그대로다.
+
+잘못된 값은 `COMMON_001/400`(`error.detail.field`), 없는 ID는 `RESOURCE_001/404`,
+사진 저장 실패는 `PHOTO_007/503`이다.
+
+## 사진
+
+JPG·PNG 1장, 10MB 이하, 가로·세로 4096px 이하. 형식은 파일 내용으로 판단한다. 자르지 않으며,
+EXIF 방향을 적용해 JPEG로 다시 써서 저장한다(촬영 위치 등 부가 정보는 남지 않고, PNG의 투명한 부분은 흰색).
+키는 `spots/{uuid}/photo.jpg`다. 바꾸거나 지운 사진은 커밋 뒤에 삭제하고, 저장에 실패한 요청의 사진도 삭제한다.
+
+## 임시 저장
+
+- 값이나 사진이 하나라도 있어야 한다. 연결 링크 형식과 시작일이 지났는지는 검사하지 않는다.
+- 앱이 읽는 `feed_advertisements`가 아니라 `spot_drafts`에 둔다. ID는 광고와 같은 순번이며 등록해도 유지한다.
+- 등록할 때는 필수 값과 사진이 모두 있어야 한다.
+
+## 노출 기간과 상태
+
+- 시작일 00:00부터 종료일 23:59까지다. `ends_at`은 종료일 다음 날 00:00(그 시각은 포함하지 않음)이다.
+- 등록하거나 시작일을 바꿀 때 시작일은 오늘 이후여야 한다. 바꾸지 않은 지난 시작일은 그대로 둘 수 있다.
+- `ENDED`는 기간이 끝났거나 `active=false`, `SCHEDULED`는 시작 전, 나머지는 `LIVE`다.
+- 앱의 후보 선택·단건 조회·콕은 `LIVE`인 광고만 허용한다.
+- V67 이전의 광고는 기간이 없어 `active`인 동안 계속 노출한다. 수정할 때 필수 값과 기간을 채운다.
+
+## 수정
+
+- 등록한 스팟은 `DRAFT`로 되돌릴 수 없고, 사진은 바꿀 수만 있다.
+- 노출 중인 스팟은 시작일을 바꿀 수 없다.
+- 종료한 스팟도 수정할 수 있다. 중지한 스팟(`active=false`)은 수정해도 다시 노출하지 않는다.
+- 바뀐 값마다 `spot_changes`에 한 줄을 남긴다(예: `한 줄 소개 ‘A’ → ‘B’`, `대표 사진 변경`).
+  바뀐 것이 없으면 아무것도 쓰지 않는다. 이력 조회는 상세 Drawer 이슈에서 제공한다.
+- 개인 숨김과 콕한 장소는 수정해도 유지한다.
+
+## 노출 순서
+
+피드의 선택 방식은 바꾸지 않았다([피드 광고](feed-ads.md)의 랜덤). 어드민 9.4.9의 「등록 순서대로 번갈아」와
+피드 6.1.5의 「랜덤」이 달라 기획 확인이 필요하다.
+
+## DB
+
+`V67__bunch_spot.sql`: `feed_advertisements`에 `photo_asset_id`, `location_guide`, `starts_at`, `ends_at`을
+추가하고 `photo_url`의 `NOT NULL`을 없앤다(둘 중 하나는 필수). `spot_drafts`, `spot_changes`를 만든다.
