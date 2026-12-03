@@ -34,8 +34,24 @@ class R2ObjectStorageTest {
     fun `direct wire PUT uses a compatible S3 client configuration`() {
         R2TestServer().use {
             it.storage.put("profiles/probe/profile.jpg", byteArrayOf(1, 2, 3))
-            assertEquals("private, max-age=3600", it.requests.single().cacheControl)
+            it.storage.put("profiles/probe/profile.webp", byteArrayOf(1, 2, 3))
+            assertEquals("private, max-age=3600", it.requests[0].cacheControl)
+            assertEquals("image/jpeg", it.requests[0].contentType)
+            assertEquals("private, max-age=3600", it.requests[1].cacheControl)
+            assertEquals("image/webp", it.requests[1].contentType)
         }
+    }
+
+    @Test
+    fun `object keys support both legacy jpg and webp extensions`() {
+        assertEquals("photos/42/thumbnail.jpg", ImageObjectKeys.thumbnail("photos/42/original.jpg"))
+        assertEquals("photos/42/thumbnail.webp", ImageObjectKeys.thumbnail("photos/42/original.webp"))
+        assertEquals("image/jpeg", ImageObjectKeys.contentType("photos/42/original.jpg"))
+        assertEquals("image/webp", ImageObjectKeys.contentType("photos/42/original.webp"))
+        assertEquals("image/webp", ImageObjectKeys.contentType("profiles/7/profile.webp"))
+        assertEquals("image/webp", ImageObjectKeys.contentType("spots/7/photo.webp"))
+        assertThrows(IllegalArgumentException::class.java) { ImageObjectKeys.thumbnail("profiles/7/profile.webp") }
+        assertThrows(IllegalArgumentException::class.java) { ImageObjectKeys.requireImage("photos/42/original.png") }
     }
 
     @Test
@@ -45,9 +61,15 @@ class R2ObjectStorageTest {
             val full = URI(urls.full("photos/42/original.jpg"))
             val thumb = URI(urls.thumbnail("photos/42/original.jpg"))
             val profile = URI(urls.profile("profiles/7/profile.jpg")!!)
+            val webpFull = URI(urls.full("photos/42/original.webp"))
+            val webpThumb = URI(urls.thumbnail("photos/42/original.webp"))
+            val webpProfile = URI(urls.profile("profiles/7/profile.webp")!!)
             assertEquals("/bunch-test/photos/42/original.jpg", full.path)
             assertEquals("/bunch-test/photos/42/thumbnail.jpg", thumb.path)
             assertEquals("/bunch-test/profiles/7/profile.jpg", profile.path)
+            assertEquals("/bunch-test/photos/42/original.webp", webpFull.path)
+            assertEquals("/bunch-test/photos/42/thumbnail.webp", webpThumb.path)
+            assertEquals("/bunch-test/profiles/7/profile.webp", webpProfile.path)
             assertTrue(full.query.contains("X-Amz-Expires=7200"))
             assertTrue(full.query.contains("X-Amz-Algorithm=AWS4-HMAC-SHA256"))
             assertTrue(full.query.contains("X-Amz-SignedHeaders=host"))
@@ -56,7 +78,9 @@ class R2ObjectStorageTest {
             assertEquals("inline; filename=\"thumbnail-fit.jpg\"", parameter(thumb, "response-content-disposition"))
             assertFalse(full.query.contains("response-content-disposition"))
             assertFalse(profile.query.contains("response-content-disposition"))
+            assertFalse(webpThumb.query.contains("response-content-disposition"))
             assertTrue(validSignature(thumb, "GET"))
+            assertTrue(validSignature(webpThumb, "GET"))
             assertFalse(validSignature(URI(thumb.toString().replace("thumbnail-fit", "thumbnail-square")), "GET"))
             assertNull(urls.profile(null))
             assertTrue(validSignature(full, "GET"))
@@ -127,15 +151,20 @@ class R2ObjectStorageTest {
     }
 
     @Test
-    fun `photo PUT preserves exact bytes and stores a second thumbnail`() {
+    fun `photo PUT encodes oriented original and thumbnail as webp`() {
         R2TestServer().use { stub ->
             val storage = PhotoImageStorage(stub.storage)
             val bytes = jpeg()
             val stored = storage.upload(storage.inspect(MockMultipartFile("image", "image.jpg", "image/jpeg", bytes)))
-            assertTrue(stored.objectKey.matches(Regex("photos/[a-f0-9-]+/original.jpg")))
+            assertTrue(stored.objectKey.matches(Regex("photos/[a-f0-9-]+/original.webp")))
             val puts = stub.requests.filter { it.method == "PUT" }
             assertEquals(2, puts.size)
-            assertArrayEquals(bytes, puts.first().body)
+            assertTrue(puts.all { it.contentType == "image/webp" })
+            assertTrue(WebpEncoder.isWebp(puts.first().body))
+            assertTrue(WebpEncoder.isWebp(puts.last().body))
+            val original = ImageIO.read(puts.first().body.inputStream())
+            assertEquals(800, original.width)
+            assertEquals(600, original.height)
             val thumbnail = ImageIO.read(puts.last().body.inputStream())
             assertEquals(800, thumbnail.width)
             assertEquals(600, thumbnail.height)
@@ -154,7 +183,7 @@ class R2ObjectStorageTest {
             }
             assertEquals(ErrorCode.PHOTO_IMAGE_STORAGE_FAILED, error.errorCode)
             assertEquals(2, stub.requests.count { it.method == "DELETE" })
-            assertTrue(stub.requests.any { it.method == "DELETE" && it.path.endsWith("thumbnail.jpg") })
+            assertTrue(stub.requests.any { it.method == "DELETE" && it.path.endsWith("thumbnail.webp") })
         }
     }
 
@@ -200,9 +229,20 @@ class R2ObjectStorageTest {
             val storage = ProfileImageStorage(stub.storage)
             storage.delete("photos/42/original.jpg")
             storage.delete("profiles/7/profile.jpg")
+            storage.delete("photos/43/original.webp")
+            storage.delete("profiles/8/profile.webp")
             storage.delete(null)
-            assertEquals(listOf("/bunch-test/photos/42/original.jpg", "/bunch-test/photos/42/thumbnail.jpg",
-                "/bunch-test/profiles/7/profile.jpg"), stub.requests.map { it.path })
+            assertEquals(
+                listOf(
+                    "/bunch-test/photos/42/original.jpg",
+                    "/bunch-test/photos/42/thumbnail.jpg",
+                    "/bunch-test/profiles/7/profile.jpg",
+                    "/bunch-test/photos/43/original.webp",
+                    "/bunch-test/photos/43/thumbnail.webp",
+                    "/bunch-test/profiles/8/profile.webp"
+                ),
+                stub.requests.map { it.path }
+            )
         }
     }
 

@@ -6,7 +6,13 @@ import java.util.Collections
 
 /** A local S3 wire stub. It intentionally never records Authorization or query strings. */
 class R2TestServer : AutoCloseable {
-    data class Request(val method: String, val path: String, val body: ByteArray, val cacheControl: String?)
+    data class Request(
+        val method: String,
+        val path: String,
+        val body: ByteArray,
+        val cacheControl: String?,
+        val contentType: String?
+    )
     val requests = Collections.synchronizedList(mutableListOf<Request>())
     var onPut: () -> Unit = {}
     var failPuts = false
@@ -18,11 +24,13 @@ class R2TestServer : AutoCloseable {
                 exchange.requestMethod,
                 exchange.requestURI.path,
                 exchange.requestBody.readBytes(),
-                exchange.requestHeaders.getFirst("Cache-Control")
+                exchange.requestHeaders.getFirst("Cache-Control"),
+                exchange.requestHeaders.getFirst("Content-Type")
             )
             requests.add(request)
             if (request.method == "PUT") onPut()
-            val fail = (request.method == "PUT" && (failPuts || (failThumbnail && request.path.endsWith("thumbnail.jpg")))) ||
+            val isThumbnail = request.path.endsWith("thumbnail.jpg") || request.path.endsWith("thumbnail.webp")
+            val fail = (request.method == "PUT" && (failPuts || (failThumbnail && isThumbnail))) ||
                 (request.method == "DELETE" && failDeletes)
             if (fail) {
                 val body = "<Error><Code>AccessDenied</Code></Error>".toByteArray()

@@ -3,32 +3,28 @@ package com.bunch.global.image
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.IOException
-import javax.imageio.IIOImage
 import javax.imageio.ImageIO
-import javax.imageio.ImageWriteParam
 import kotlin.math.roundToInt
 
-/** Creates the private, metadata-free thumbnail stored beside a photo original. */
+/** Creates the private, metadata-free WebP images stored for a photo. */
 public object PhotoThumbnail {
     private const val MAX_INPUT_BYTES = 30 * 1024 * 1024
     private const val MAX_DIMENSION = 4096
     private const val MAX_SIDE = 1080
-    private const val JPEG_QUALITY = 0.85f
     private const val JPEG_MARKER = 0xff
     private const val JPEG_SOI = 0xd8
     private const val JPEG_EOI = 0xd9
 
     /**
-     * Fits the whole, EXIF-oriented image within 1080px, preserving its aspect ratio without upscaling.
+     * Decodes a validated JPEG once inside [ImageDecodeLimiter] and produces both the EXIF-oriented
+     * full-resolution WebP original and the 1080px-fit WebP thumbnail.
      *
-     * The input is decoded only while holding the process-wide [ImageDecodeLimiter] permit. Invalid,
-     * truncated, warning-producing, oversized, or over-dimensioned images are rejected with
+     * Invalid, truncated, warning-producing, oversized, or over-dimensioned images are rejected with
      * [IllegalArgumentException].
      */
     @JvmStatic
-    public fun create(bytes: ByteArray): ByteArray {
+    public fun createPair(bytes: ByteArray): EncodedPhotoPair {
         require(bytes.isNotEmpty()) { "Image bytes must not be empty" }
         require(bytes.size <= MAX_INPUT_BYTES) { "Image is larger than 30 MiB" }
         return try {
@@ -42,7 +38,7 @@ public object PhotoThumbnail {
         }
     }
 
-    private fun decode(bytes: ByteArray): ByteArray {
+    private fun decode(bytes: ByteArray): EncodedPhotoPair {
         val orientation = JpegOrientation.read(bytes)
         requireJpegTerminated(bytes)
 
@@ -67,15 +63,7 @@ public object PhotoThumbnail {
                 require(reader.getNumImages(true) == 1) { "Image must contain exactly one frame" }
                 require(!warning) { "Image decoder reported a warning" }
 
-                val scale = minOf(1.0, MAX_SIDE.toDouble() / maxOf(width, height))
-                val targetWidth = maxOf(1, (width * scale).roundToInt())
-                val targetHeight = maxOf(1, (height * scale).roundToInt())
-                // Read the full frame at or above the final size, bounded by the 4096px header limit.
-                val subsampling = maxOf(1, maxOf(width, height) / MAX_SIDE)
-                val param = reader.defaultReadParam.apply {
-                    setSourceSubsampling(subsampling, subsampling, 0, 0)
-                }
-                val decoded = reader.read(0, param)
+                val decoded = reader.read(0)
                     ?: throw IllegalArgumentException("Image decoder returned no pixels")
                 require(!warning) { "Image decoder reported a warning" }
                 require(decoded.width in 1..MAX_DIMENSION && decoded.height in 1..MAX_DIMENSION) {
@@ -83,15 +71,29 @@ public object PhotoThumbnail {
                 }
 
                 val oriented = orient(decoded, orientation)
-                val output = if (orientation >= 5) {
-                    resize(oriented, targetHeight, targetWidth)
-                } else {
-                    resize(oriented, targetWidth, targetHeight)
-                }
-                return encodeJpeg(output)
+                val original = WebpEncoder.encode(oriented, WebpEncoder.ORIGINAL_QUALITY)
+                val thumbnailImage = resizeToFit(oriented, width, height, orientation)
+                val thumbnail = WebpEncoder.encode(thumbnailImage, WebpEncoder.DEFAULT_QUALITY)
+                return EncodedPhotoPair(original, thumbnail)
             } finally {
                 reader.dispose()
             }
+        }
+    }
+
+    private fun resizeToFit(
+        oriented: BufferedImage,
+        rawWidth: Int,
+        rawHeight: Int,
+        orientation: Int
+    ): BufferedImage {
+        val scale = minOf(1.0, MAX_SIDE.toDouble() / maxOf(rawWidth, rawHeight))
+        val targetWidth = maxOf(1, (rawWidth * scale).roundToInt())
+        val targetHeight = maxOf(1, (rawHeight * scale).roundToInt())
+        return if (orientation >= 5) {
+            resize(oriented, targetHeight, targetWidth)
+        } else {
+            resize(oriented, targetWidth, targetHeight)
         }
     }
 
@@ -147,6 +149,7 @@ public object PhotoThumbnail {
 
     private fun orient(source: BufferedImage, orientation: Int): BufferedImage {
         require(orientation in 1..8)
+        if (orientation == 1) return WebpEncoder.toOpaqueRgb(source)
         val destinationWidth = if (orientation >= 5) source.height else source.width
         val destinationHeight = if (orientation >= 5) source.width else source.height
         val destination = BufferedImage(destinationWidth, destinationHeight, BufferedImage.TYPE_INT_RGB)
@@ -156,10 +159,6 @@ public object PhotoThumbnail {
                 val sourceX: Int
                 val sourceY: Int
                 when (orientation) {
-                    1 -> {
-                        sourceX = x
-                        sourceY = y
-                    }
                     2 -> {
                         sourceX = source.width - 1 - x
                         sourceY = y
@@ -209,27 +208,6 @@ public object PhotoThumbnail {
             graphics.dispose()
         }
         return result
-    }
-
-    private fun encodeJpeg(image: BufferedImage): ByteArray {
-        val writer = ImageIO.getImageWritersByFormatName("jpeg").asSequence().firstOrNull()
-            ?: throw IllegalStateException("No JPEG writer is available")
-        val output = ByteArrayOutputStream()
-        try {
-            val imageOutput = ImageIO.createImageOutputStream(output)
-                ?: throw IllegalStateException("JPEG output could not be created")
-            imageOutput.use { stream ->
-                writer.output = stream
-                val parameter = writer.defaultWriteParam.apply {
-                    compressionMode = ImageWriteParam.MODE_EXPLICIT
-                    compressionQuality = JPEG_QUALITY
-                }
-                writer.write(null, IIOImage(image, null, null), parameter)
-            }
-        } finally {
-            writer.dispose()
-        }
-        return output.toByteArray()
     }
 
     private fun opaqueRgb(argb: Int): Int {
