@@ -64,3 +64,21 @@ R2 경로와 EXIF 기준 크기 저장을 유지하며 통합한다. 적용된 F
 기존 DB에 자산이 있으면 경로 갱신 전에 새 앱을 기동할 수 없다.
 V55 이후 구버전 앱으로 복구할 때는 전환 전 DB 백업도 필요하다.
 Cloudinary 원본 삭제와 계정 해지는 이전 성공을 확인한 뒤 별도로 진행한다.
+
+## WebP 저장 전환 (신규 업로드 + 기존 R2 일괄 변환)
+
+### 신규 업로드 저장 계약
+
+- 신규 업로드는 모두 WebP(`Content-Type: image/webp`)로 저장하며, 앱의 업로드 입력 형식(사진·프로필 JPEG, 스팟 JPEG/PNG)과 중복 판별 SHA-256·`ImageFingerprint`·`ImageQuality`는 업로드 원문 기준으로 유지한다.
+- Object key 규칙:
+  - 사진: `photos/<UUID>/original.webp`(EXIF 방향 반영·메타데이터 제거·원본 해상도·WebP 품질 90)와 `photos/<UUID>/thumbnail.webp`(긴 변 최대 1080px fit·WebP 품질 85)
+  - 프로필: `profiles/<UUID>/profile.webp`(정사각형·메타데이터 제거·WebP 품질 85)
+  - 스팟: `spots/<UUID>/photo.webp`(EXIF 방향 반영·투명 배경 흰색 처리·WebP 품질 85)
+- `ImageObjectKeys`와 `R2ObjectStorage`(put/sign/delete)는 `.webp`와 기존 `.jpg` object key를 모두 지원한다.
+  기존 `/thumbnail.jpg` signed GET에만 `response-content-disposition=inline; filename="thumbnail-fit.jpg"`를 유지하고, `/thumbnail.webp`에는 추가하지 않는다.
+
+### 기존 R2 `.jpg` 일괄 WebP 전환 절차
+
+1. `image_assets`에서 `.jpg` object key 목록을 조회해 각 R2 객체를 다운로드하고 WebP로 변환해 대응하는 `.webp` object key(`original.webp` + `thumbnail.webp`, `profile.webp`, `photo.webp`)에 업로드한다.
+2. 업로드·디코딩 검증이 끝난 자산만 DB 트랜잭션으로 `image_assets.object_key`를 `.jpg` → `.webp`로 갱신한다(단일 트랜잭션 또는 배치 단위).
+3. 전환 검증이 완료된 뒤 기존 `.jpg` R2 객체를 정리한다.

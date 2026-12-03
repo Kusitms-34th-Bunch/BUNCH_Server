@@ -4,7 +4,7 @@ package com.bunch.global.image
 object ImageObjectKeys {
     private val image = Regex(
         "(?:photos/[A-Za-z0-9_-]+/(?:original|thumbnail)|profiles/[A-Za-z0-9_-]+/profile" +
-            "|spots/[A-Za-z0-9_-]+/photo)\\.jpg"
+            "|spots/[A-Za-z0-9_-]+/photo)\\.(?:jpg|webp)"
     )
 
     fun requireImage(key: String) {
@@ -13,7 +13,17 @@ object ImageObjectKeys {
 
     fun thumbnail(key: String): String {
         requireImage(key)
-        require(key.startsWith("photos/") && key.endsWith("/original.jpg"))
-        return key.removeSuffix("/original.jpg") + "/thumbnail.jpg"
+        return when {
+            key.startsWith("photos/") && key.endsWith("/original.jpg") ->
+                key.removeSuffix("/original.jpg") + "/thumbnail.jpg"
+            key.startsWith("photos/") && key.endsWith("/original.webp") ->
+                key.removeSuffix("/original.webp") + "/thumbnail.webp"
+            else -> throw IllegalArgumentException("Invalid photo original object key")
+        }
+    }
+
+    fun contentType(key: String): String {
+        requireImage(key)
+        return if (key.endsWith(".webp")) "image/webp" else "image/jpeg"
     }
 }

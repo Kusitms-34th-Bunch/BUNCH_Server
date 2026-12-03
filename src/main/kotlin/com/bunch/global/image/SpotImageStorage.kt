@@ -8,22 +8,21 @@ import java.awt.Color
 import java.awt.geom.AffineTransform
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.UUID
 import javax.imageio.ImageIO
 
 /**
  * The photo of a BUNCH SPOT (admin specification 9.4.6): one JPG or PNG of 10MB or less, kept whole. It is written
- * again as a JPEG, upright, so that nothing else the file carried is shown to the members.
+ * again as a WebP, upright, so that nothing else the file carried is shown to the members.
  */
 @Service
 class SpotImageStorage(
     private val objects: R2ObjectStorage
 ) {
     fun upload(file: MultipartFile): StoredImage = ImageUploadLimiter.withPermit {
-        val bytes = jpeg(file)
-        val key = "spots/${UUID.randomUUID()}/photo.jpg"
+        val bytes = webp(file)
+        val key = "spots/${UUID.randomUUID()}/photo.webp"
         try {
             objects.put(key, bytes)
             StoredImage(key)
@@ -36,11 +35,11 @@ class SpotImageStorage(
 
     fun delete(objectKey: String) = objects.deleteImage(objectKey)
 
-    private fun jpeg(file: MultipartFile): ByteArray {
+    private fun webp(file: MultipartFile): ByteArray {
         if (file.size !in 1..MAX_BYTES) reject()
         return try {
             val bytes = file.inputStream.use { it.readAllBytes() }
-            ImageDecodeLimiter.withPermit { encode(upright(bytes)) }
+            ImageDecodeLimiter.withPermit { WebpEncoder.encode(upright(bytes), WebpEncoder.DEFAULT_QUALITY) }
         } catch (_: IOException) {
             reject()
         } catch (_: IllegalArgumentException) {
@@ -101,12 +100,6 @@ class SpotImageStorage(
             graphics.dispose()
         }
         return result
-    }
-
-    private fun encode(image: BufferedImage): ByteArray {
-        val output = ByteArrayOutputStream()
-        require(ImageIO.write(image, "jpeg", output))
-        return output.toByteArray()
     }
 
     private fun reject(): Nothing = throw BusinessException(ErrorCode.INVALID_INPUT, mapOf("field" to "photo"))

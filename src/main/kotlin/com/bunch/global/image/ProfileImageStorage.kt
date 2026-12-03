@@ -5,9 +5,7 @@ import com.bunch.global.exception.ErrorCode
 import org.springframework.http.MediaType
 import org.springframework.stereotype.Service
 import org.springframework.web.multipart.MultipartFile
-import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.util.UUID
 import javax.imageio.ImageIO
 import javax.imageio.stream.MemoryCacheImageInputStream
@@ -16,7 +14,7 @@ import javax.imageio.stream.MemoryCacheImageInputStream
 class ProfileImageStorage(private val objects: R2ObjectStorage = R2ObjectStorage()) {
     fun upload(file: MultipartFile): StoredImage = ImageUploadLimiter.withPermit {
         val image = sanitize(file)
-        val key = "profiles/${UUID.randomUUID()}/profile.jpg"
+        val key = "profiles/${UUID.randomUUID()}/profile.webp"
         try {
             objects.put(key, image.bytes)
             StoredImage(key)
@@ -58,17 +56,11 @@ class ProfileImageStorage(private val objects: R2ObjectStorage = R2ObjectStorage
                         check(reader.getNumImages(true) == 1 && !warning)
                         val decoded = reader.read(0) ?: throw IllegalArgumentException()
                         check(!warning && decoded.width == width && decoded.height == height)
-                        val rgb = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
-                        val graphics = rgb.createGraphics()
-                        try {
-                            graphics.drawImage(decoded, 0, 0, null)
-                        } finally {
-                            graphics.dispose()
-                        }
-                        val output = ByteArrayOutputStream()
-                        // A new RGB image and default writer metadata discard EXIF, comments and profiles.
-                        check(ImageIO.write(rgb, "jpeg", output))
-                        return@withPermit SanitizedImage(output.toByteArray(), width)
+                        // WebpEncoder converts to an opaque RGB image and writes without metadata.
+                        return@withPermit SanitizedImage(
+                            WebpEncoder.encode(decoded, WebpEncoder.DEFAULT_QUALITY),
+                            width
+                        )
                     } finally {
                         reader.dispose()
                     }

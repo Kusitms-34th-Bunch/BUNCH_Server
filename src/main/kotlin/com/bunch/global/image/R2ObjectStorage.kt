@@ -56,7 +56,12 @@ class R2ObjectStorage(
     fun put(key: String, bytes: ByteArray) {
         ImageObjectKeys.requireImage(key)
         clientDelegate.value.putObject(
-            { it.bucket(bucket).key(key).contentType("image/jpeg").cacheControl(IMAGE_CACHE_CONTROL) },
+            {
+                it.bucket(bucket)
+                    .key(key)
+                    .contentType(ImageObjectKeys.contentType(key))
+                    .cacheControl(IMAGE_CACHE_CONTROL)
+            },
             RequestBody.fromBytes(bytes)
         )
     }
