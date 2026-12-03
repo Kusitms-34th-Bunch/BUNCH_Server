@@ -254,6 +254,12 @@ DB_URL=jdbc:postgresql://localhost:5432/bunch_test ./gradlew clean build
   자동 테스트 통과와 실제 앱 연동 완료는 별개다.
 - 실행 결과는 PR과 완료 보고에 남긴다. 필수 완료 조건은 개발 규칙을 따른다.
 
+### 로컬 부하 테스트
+
+전용 PostgreSQL·Redis와 k6로 조회 API 기준선을 측정한다.
+준비·실행·판정 기준과 결과는 [로컬 부하 테스트 안내](loadtest/README.md)를 따른다.
+기존 로컬·운영 DB와 실제 소셜 로그인·이미지 전송은 사용하지 않는다.
+
 ## 운영 모니터링
 
 앱은 API `8080`과 관리 `8081`을 분리하며 내부 관리 포트에서 health·prometheus만 제공한다.

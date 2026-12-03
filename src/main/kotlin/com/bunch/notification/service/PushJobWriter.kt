@@ -77,6 +77,34 @@ class PushJobWriter(
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
+    fun enqueueDetached(
+        recipientMemberIds: List<Long>,
+        bunchId: Long?,
+        type: NotificationType,
+        dedupeKey: String,
+        title: String,
+        body: String,
+        target: Map<String, Any?>,
+        now: Instant
+    ) {
+        recipientMemberIds.distinct().forEach { memberId ->
+            enqueueSnapshot(
+                memberId = memberId,
+                notificationId = null,
+                bunchId = bunchId,
+                type = type,
+                dedupeKey = dedupeKey,
+                title = title,
+                body = body,
+                targetMap = target,
+                createdAt = now,
+                availableAt = now,
+                expiresAt = now.plus(PUSH_TTL)
+            )
+        }
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
     fun cancelCommentReminderForMember(bundleId: Long, memberId: Long) {
         jobs.cancelPendingCommentReminderForMember(bundleId, memberId, COMMENT_COMPLETED_OR_LEFT)
     }
@@ -131,12 +159,13 @@ class PushJobWriter(
     private fun enqueueSnapshot(
         memberId: Long,
         notificationId: Long?,
-        bunchId: Long,
+        bunchId: Long?,
         type: NotificationType,
         dedupeKey: String,
         title: String,
         body: String,
-        target: NotificationTarget,
+        target: NotificationTarget? = null,
+        targetMap: Map<String, Any?>? = null,
         createdAt: Instant,
         availableAt: Instant,
         expiresAt: Instant,
@@ -148,6 +177,11 @@ class PushJobWriter(
             .filterNot { jobs.existsByRecipientMemberIdAndDeviceIdAndDedupeKey(memberId, it.id, dedupeKey) }
             .forEach { device ->
                 val id = UUID.randomUUID()
+                val payload = when {
+                    notification != null -> payloads.forNotification(id, notification)
+                    target != null -> payloads.forDetached(id, type, title, body, target)
+                    else -> payloads.forDetached(id, type, title, body, requireNotNull(targetMap))
+                }
                 jobs.save(
                     PushJob(
                         id = id,
@@ -158,8 +192,7 @@ class PushJobWriter(
                         notificationId = notificationId,
                         dedupeKey = dedupeKey,
                         type = type,
-                        payload = notification?.let { payloads.forNotification(id, it) }
-                            ?: payloads.forDetached(id, type, title, body, target),
+                        payload = payload,
                         availableAt = availableAt,
                         expiresAt = expiresAt,
                         createdAt = createdAt

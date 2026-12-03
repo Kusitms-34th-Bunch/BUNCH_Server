@@ -28,6 +28,7 @@ import com.bunch.bunch.dto.FollowResult
 import com.bunch.bunch.dto.FollowState
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
+import com.bunch.report.service.ReportSnapshotRecorder
 import com.bunch.member.domain.MemberRepository
 import com.bunch.notification.service.NotificationWriter
 import jakarta.persistence.EntityManager
@@ -48,6 +49,7 @@ class BunchSocialService(
     private val follows: BunchFollowRepository,
     private val blockRepository: BunchBlockRepository,
     private val reports: BunchProfileReportRepository,
+    private val snapshots: ReportSnapshotRecorder,
     private val access: BunchSocialAccessService,
     private val notifications: NotificationWriter,
     private val entityManager: EntityManager,
@@ -258,6 +260,8 @@ class BunchSocialService(
                 windowStartedAt = windowStartedAt
             )
         )
+        reports.flush()
+        snapshots.recordProfileReport(saved.id)
         return BunchReportResult(saved.id)
     }
 

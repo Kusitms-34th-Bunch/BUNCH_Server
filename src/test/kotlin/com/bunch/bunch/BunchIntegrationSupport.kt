@@ -46,6 +46,9 @@ abstract class BunchIntegrationSupport {
         jdbc.execute("DROP TRIGGER IF EXISTS bunch_test_reject_notification ON notifications")
         jdbc.execute("DROP TRIGGER IF EXISTS bunch_test_reject_image ON bunches")
         jdbc.execute("DROP FUNCTION IF EXISTS bunch_test_reject_write()")
+        // Reports stay when their bunch is deleted, so they are removed here.
+        jdbc.update("DELETE FROM social_content_reports")
+        jdbc.update("DELETE FROM bunch_profile_reports")
         jdbc.update("DELETE FROM notifications")
         jdbc.update("DELETE FROM bunch_invitations")
         jdbc.update("DELETE FROM bunch_memberships")

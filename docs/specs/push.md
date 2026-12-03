@@ -63,8 +63,9 @@ topic과 endpoint는 서버 설정을 사용하며 앱이 지정하지 않는다
   바꾸지 않고, 마스터를 껐다 켜도 카테고리 값을 건드리지 않는다. 서버는 요청에 담긴 값만 저장하며 마스터와 카테고리는
   서로 영향을 주지 않는다. 네 카테고리가 모두 꺼진 채 마스터가 켜져 있으면 항상 발송 종류(14~16번)만 푸시로 받는다.
 - **항상 발송(7.3.2 로직 4):** 내보내짐(14번 `MEMBER_REMOVED`), 번치 삭제(15번 `BUNCH_DELETED`), 번치 공개 범위 바뀜
-  (16번 `BUNCH_VISIBILITY_CHANGED`)은 카테고리가 없고 개별로 끌 수 없다. 마스터가 켜져 있으면 항상 보내고, 마스터나 기기 자체의
-  알림 권한이 꺼져 있으면 보내지 않는다.
+  (16번 `BUNCH_VISIBILITY_CHANGED`), 이용 정지·해제(어드민 9.3.20 UI 5: `BUNCH_SUSPENDED`,
+  `BUNCH_SUSPENSION_RELEASED`, `MEMBER_SUSPENDED`, `MEMBER_SUSPENSION_RELEASED`)는 네 카테고리에 넣지 않고 개별로 끌 수 없다.
+  마스터(`enabled`)가 켜져 있으면 항상 보내고, 마스터나 기기 자체의 알림 권한이 꺼져 있으면 보내지 않는다.
 - **카테고리가 없는 종류:** 푸시하지 않는다. 메인 명세서 5.12.3 9번(뭉치 성장)이 삭제되어 `CHARACTER_GROWN`이 여기에 해당한다.
   이 알림은 #195에서 더 이상 만들지 않고, 이미 저장된 행도 V51로 삭제했다. 값은 저장 호환성을 위해 남아 있다.
 - **적용 시점:** 알림을 만들 때(job 생성)와 전송 직전 두 번 같은 판단(`PushPreference.allows`)으로 확인한다. 설정을 끈 뒤에는
@@ -95,7 +96,7 @@ V15는 다음 세 테이블을 추가한다. 기존 `notifications`를 포함해
 | --- | --- |
 | `push_devices` | bigint identity PK; installation UUID UNIQUE; member FK CASCADE; sid UUID; environment/topic; AES-256-GCM token BYTEA; SHA-256 hash CHAR(64); authorization; registered_at |
 | `push_preferences` | member PK/FK CASCADE; enabled; 카테고리 JSONB(V35, 없는 키는 켜짐); 예전 종류별 override JSONB(V15, 더 이상 읽지 않음); updated_at |
-| `push_jobs` | UUID PK; device FK SET NULL; recipient member FK CASCADE; sid; bunch ID(의도적으로 FK 없음); nullable notification FK SET NULL; dedupe/type/payload JSONB/status/attempts/available_at/expires_at/sent_at/last_error_code/created_at |
+| `push_jobs` | UUID PK; device FK SET NULL; recipient member FK CASCADE; sid; nullable bunch ID(회원 정지·해제는 null, 의도적으로 FK 없음); nullable notification FK SET NULL; dedupe/type/payload JSONB/status/attempts/available_at/expires_at/sent_at/last_error_code/created_at |
 
 기기는 `(environment,topic,token_hash)` UNIQUE, `(member_id,session_id)` 인덱스를 가진다.
 job은 `(recipient_member_id,device_id,dedupe_key)` UNIQUE와 `(status,available_at,id)` 인덱스를 가진다.
@@ -110,11 +111,22 @@ writer는 기존 업무 트랜잭션을 요구하며 실패하면 모두 롤백�
 합산은 현재 `PENDING`인 job의 payload만 조건부 갱신한다. 동시 전송·취소가 기록한
 상태·시도 횟수·재시도 시각을 이전 값으로 덮어쓰지 않는다.
 
-내보내짐(14)·번치 삭제(15)는 inbox 없이 detached job만 저장한다. 번치 FK가 없으므로 삭제 뒤에도 안내를 전송할 수 있다.
+내보내짐(14)·번치 삭제(15)·이용 정지·해제(#295)는 inbox(`notifications`) 없이 detached job만 저장한다.
+`notifications`의 `bunch_id NOT NULL` 계약은 유지하며, `push_jobs.bunch_id`만 V70에서 nullable로 풀어
+회원 정지·해제 job이 가짜 `bunchId` 없이 `null`을 담도록 한다.
 이 job의 `push_jobs.notification_id`와 payload의 top-level `notificationId`는 모두 null이고,
 `eventId`는 다른 job과 마찬가지로 job UUID다.
 이 producer 및 재참여 시 이전 removal job 취소는 [이탈 #25](https://github.com/Kusitms-34th-Bunch/BUNCH_Server/issues/25)·
 [삭제 #50](https://github.com/Kusitms-34th-Bunch/BUNCH_Server/issues/50)의 실제 업무 트랜잭션에서 연결한다.
+이용 정지·해제(#295)는 [신고 처리·정지 계약](admin-report-action.md)의 정지(`AdminReportActionService`),
+관리자 해제(`AdminBunchSuspensionService`·`AdminMemberSuspensionService`), 만료 주기 작업(`SuspensionExpiryPushSweeper`)
+트랜잭션에서 각각 같은 DB 트랜잭션으로 `push_jobs`를 등록하며, APNs 호출은 트랜잭션 밖에서 `PushWorker`가 수행한다.
+V70은 `bunch_suspensions.release_notified_at`과 `member_suspensions.release_notified_at` 및 만료 조회 부분 인덱스를 추가하고,
+이미 해제되었거나 마이그레이션 시점에 이미 만료된 행을 백필해 과거 정지의 소급 발송을 막는다.
+`release_notified_at` 원자 claim(`FOR UPDATE SKIP LOCKED`), 관리자 해제와 만료 처리의 동일 `dedupe_key`
+(`BUNCH_SUSPENSION_RELEASED:{suspensionId}`, `MEMBER_SUSPENSION_RELEASED:{suspensionId}`),
+`(recipient_member_id, device_id, dedupe_key)` 유일성으로 **outbox 작업 중복 등록 방지**를 보장한다.
+이는 작업 등록의 중복 방지이며, APNs 응답 유실·프로세스 중단 시 재시도에 따른 APNs 최종 수신의 exactly-once와는 다르다.
 공동 관리자/인계(11~13)와 공개 전환(16)은 각 기능의 실제 notification 저장 지점에 연결했다.
 현재 연결은 번들·리마인드·참여·역할·이탈·삭제·공개 전환·팔로우(1~7/9~19)다.
 전체 21종 중 별도 생산자가 없는 아래 세 종류를 완료로 표시하지 않는다.
@@ -130,6 +142,14 @@ writer는 기존 업무 트랜잭션을 요구하며 실패하면 모두 롤백�
 단일 worker가 15초마다 최대 50개 due job을 처리한다. 시도 횟수와 다음 시각을 DB에 먼저 커밋하고 HTTP는 트랜잭션 밖에서 호출한다.
 전송 직전 계정·개인 설정·현재 기기 귀속·sid/Redis session·번치 소속·초안 참여/상태·차단을 다시 검사한다.
 14/15는 현재 번치 소속을 요구하지 않는다. 무효 대상은 CANCELLED이며 업무 성공/inbox를 되돌리지 않는다.
+이용 정지·해제 4종(`BUNCH_SUSPENDED`, `BUNCH_SUSPENSION_RELEASED`, `MEMBER_SUSPENDED`, `MEMBER_SUSPENSION_RELEASED`)은
+30일 정지 중 14일 Redis refresh 세션 TTL이 만료되어도(재발급 차단 상태) 정지·해제 안내를 전달해야 하므로
+`PushWorker`에서 Redis 활성 세션(`sessions.isActive`) 검사를 적용하지 않는다.
+다만 `push_devices`의 현재 기기 귀속(`memberId`, `sessionId`, `authorizationStatus.canReceive`),
+마스터 설정(`PushPreference.allows`), 활성 계정(`AccountStatus.ACTIVE`·`SignupStatus.COMPLETED`),
+번치 푸시의 현재 활성 번치 소속 검사는 유지한다.
+로그아웃(`logoutSession`)·탈퇴(`removeAllOf`)·기기 재귀속(`register`)은 기존처럼 기기 삭제/교체와 pending job 취소를 수행하므로
+해제된 세션이나 다른 회원에게 오발송하지 않는다. 일반 푸시의 Redis 세션 검사와 REST·로그인·재발급 차단은 그대로 유지한다.
 코멘트 작성 완료·초안 참여 제외·발행·삭제 때 pending reminder를 업무와 함께 취소하고 worker도 현재 상태를 재검사한다.
 프로세스 중단·응답 유실 시 재전송 가능성이 있으므로 정확히 한 번의 최종 전달을 보장하지 않는다.
 
@@ -165,6 +185,33 @@ open 응답의 `available`·`target`이 권위 있는 최신 결과이며, unava
 
 ```json
 {"aps":{"alert":{"title":"[퇴근런클럽] 새 댓글이 있어요","body":"답글 내용"},"sound":"default"},"eventId":"c340f5c9-1208-4692-a782-cebf4a76b316","notificationId":801,"type":"SOCIAL_COMMENT_CREATED","target":{"kind":"BUNDLE_COMMENTS","bunchId":42,"bundleId":900,"targetBunchId":7,"sourceBunchId":12,"commentId":1002,"parentCommentId":1001}}
+```
+
+### 이용 정지·해제 푸시 (#295)
+
+어드민 9.3.20 UI 5의 원문 문구를 사용하며, 명세에 없는 `aps.alert.title`, `{종료일}` 형식(`Asia/Seoul` 기준 `YYYY.MM.DD`), `target.kind`는 서버에서 정한 값이다.
+모두 detached push(`notificationId: null`)이며 앱 내 알림 목록(`notifications`)에는 저장하지 않는다.
+
+| `type` | 대상 | `aps.alert.title` | `aps.alert.body` | `target` (`data`) |
+| --- | --- | --- | --- | --- |
+| `BUNCH_SUSPENDED` | 번치 활성 멤버 전원 | `번치 이용 정지 안내` | 기간: `{번치명} 번치가 운영 정책 위반으로 {YYYY.MM.DD}까지 이용 정지됐어요.` / 영구: `{번치명} 번치가 운영 정책 위반으로 영구 이용 정지됐어요.` | `{"kind":"BUNCH_SUSPENSION","bunchId":42}` |
+| `BUNCH_SUSPENSION_RELEASED` | 번치 활성 멤버 전원 | `번치 이용 정지 해제 안내` | `{번치명} 번치의 이용 정지가 풀렸어요. 지금부터 다시 이용할 수 있어요.` | `{"kind":"BUNCH_HOME","bunchId":42}` |
+| `MEMBER_SUSPENDED` | 정지된 회원 | `이용 정지 안내` | 기간: `운영 정책 위반으로 {YYYY.MM.DD}까지 BUNCH 이용이 정지됐어요.` / 영구: `운영 정책 위반으로 BUNCH 이용이 영구 정지됐어요.` | `{"kind":"MEMBER_SUSPENSION"}` |
+| `MEMBER_SUSPENSION_RELEASED` | 정지된 회원 | `이용 정지 해제 안내` | `이용 정지가 풀렸어요. 지금부터 다시 BUNCH를 이용할 수 있어요.` | `{"kind":"APP_HOME"}` |
+
+**`notificationId: null` 푸시 앱 처리 방법:**
+- `notificationId`가 `null`이므로 `/api/v1/bunches/{bunchId}/notifications/{notificationId}/open`을 호출하지 않는다.
+- `BUNCH_SUSPENDED`: 앱 진입 후 번치 목록(`GET /api/v1/members/me/bunches`) 또는 번치 홈을 다시 조회해 정지 안내를 표시한다.
+- `BUNCH_SUSPENSION_RELEASED`: 앱 진입 후 `target.bunchId` 번치 홈 또는 현재 번치 상태를 갱신한다.
+- `MEMBER_SUSPENDED`: 앱 진입 시 초기 인증 API(`GET /api/v1/members/me/onboarding` 등)가 반환하는 `403 USER_008`(`{reason, endsAt}`)로 정지 안내 화면을 표시한다.
+- `MEMBER_SUSPENSION_RELEASED`: 앱 진입 후 정상 이용 흐름으로 진입한다(리프레시 세션 만료 시 재로그인).
+
+```json
+{"aps":{"alert":{"title":"번치 이용 정지 안내","body":"퇴근런클럽 번치가 운영 정책 위반으로 2026.11.30까지 이용 정지됐어요."},"sound":"default"},"eventId":"a2f7c1e0-1b4c-4a30-8f42-7c9c23f6a001","notificationId":null,"type":"BUNCH_SUSPENDED","target":{"kind":"BUNCH_SUSPENSION","bunchId":42}}
+```
+
+```json
+{"aps":{"alert":{"title":"이용 정지 안내","body":"운영 정책 위반으로 2026.11.30까지 BUNCH 이용이 정지됐어요."},"sound":"default"},"eventId":"b3e8d2f1-2c5d-4b41-9e53-8d0d34a7b002","notificationId":null,"type":"MEMBER_SUSPENDED","target":{"kind":"MEMBER_SUSPENSION"}}
 ```
 
 ## 환경·검증

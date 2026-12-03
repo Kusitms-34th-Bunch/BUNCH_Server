@@ -370,7 +370,8 @@ class BunchDeletionIntegrationTest : BunchIntegrationSupport() {
         assertThat(countWhere("SELECT count(*) FROM bundle_comments WHERE bundle_id = ?", bundle.id)).isZero
         assertThat(countWhere("SELECT count(*) FROM bunch_follows WHERE follower_bunch_id = ? OR followed_bunch_id = ?", bunch.id, bunch.id)).isZero
         assertThat(countWhere("SELECT count(*) FROM bunch_blocks WHERE blocker_bunch_id = ? OR blocked_bunch_id = ?", bunch.id, bunch.id)).isZero
-        assertThat(countWhere("SELECT count(*) FROM bunch_profile_reports WHERE reporter_bunch_id = ? OR target_bunch_id = ?", bunch.id, bunch.id)).isZero
+        // A report stays when its bunch is deleted (admin specification 9.3.11).
+        assertThat(countWhere("SELECT count(*) FROM bunch_profile_reports WHERE reporter_bunch_id = ? OR target_bunch_id = ?", bunch.id, bunch.id)).isEqualTo(1)
         assertThat(bunchRepository.findById(otherBunch.id)).isPresent
         assertThat(bundleRepository.findById(otherBundle.id)).isPresent
         assertThat(accessNotices.findAllByRecipientMemberIdAndBunchId(recipient, bunch.id)).hasSize(1)

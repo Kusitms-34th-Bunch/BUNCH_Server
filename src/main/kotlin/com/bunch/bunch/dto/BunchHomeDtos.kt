@@ -60,7 +60,9 @@ data class MyBunchItem(
     val bunch: BunchCardResponse,
     val myMembership: MyMembershipResponse,
     val unreadCount: Long,
-    val lastUsedAt: Instant
+    val lastUsedAt: Instant,
+    // Set while the bunch is suspended; it stays in the list, shown as one that cannot be entered.
+    val suspension: BunchSuspensionNotice?
 )
 
 data class MyBunchesResponse(
@@ -91,7 +93,9 @@ data class BunchHomeResponse(
     val canViewBundles: Boolean,
     val canViewMembers: Boolean,
     val canViewRelations: Boolean,
-    val isCurrentBunch: Boolean
+    val isCurrentBunch: Boolean,
+    // Only for a member of the bunch, while it is suspended.
+    val suspension: BunchSuspensionNotice?
 )
 
 data class BunchProfileRequest(

@@ -10,6 +10,7 @@ import com.bunch.feed.service.FeedAccessService
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.member.domain.MemberRepository
+import com.bunch.report.service.ReportSnapshotRecorder
 import com.bunch.social.domain.SocialCommentRepository
 import com.bunch.social.domain.SocialContentReport
 import com.bunch.social.domain.SocialContentReportRepository
@@ -27,6 +28,7 @@ class SocialContentReportService(
     private val commentService: SocialCommentService,
     private val comments: SocialCommentRepository,
     private val reports: SocialContentReportRepository,
+    private val snapshots: ReportSnapshotRecorder,
     private val members: MemberRepository,
     private val bunches: BunchRepository,
     private val bundles: BundleRepository,
@@ -118,6 +120,7 @@ class SocialContentReportService(
                 windowStartedAt = window
             )
         )
+        snapshots.recordContentReport(saved.id)
         return SocialContentReportResult(saved.id)
     }
 

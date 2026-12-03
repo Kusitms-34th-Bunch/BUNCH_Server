@@ -14,6 +14,7 @@ data class SocialCommentItem(
     val parentId: Long?,
     val content: String,
     val deleted: Boolean,
+    val hidden: Boolean,
     val createdAt: Instant?,
     val author: SocialCommentAuthor,
     val badge: SocialCommentBadge?,

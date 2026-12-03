@@ -7,6 +7,7 @@ import com.bunch.bunch.domain.BunchPublicRepository
 import com.bunch.bunch.domain.MembershipRole
 import com.bunch.bunch.dto.BunchHomeProfileResponse
 import com.bunch.bunch.dto.BunchHomeResponse
+import com.bunch.bunch.dto.BunchSuspensionNotice
 import com.bunch.bunch.dto.BunchPermissions
 import com.bunch.bunch.dto.FollowResult
 import com.bunch.bunch.dto.toMyMembershipResponse
@@ -31,6 +32,7 @@ class BunchHomeService(
     private val stagePolicy: BundleStagePolicy,
     private val follows: BunchFollowRepository,
     private val notifications: NotificationRepository,
+    private val suspensions: BunchSuspensionGuard,
     private val clock: Clock
 ) {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -74,7 +76,8 @@ class BunchHomeService(
             canViewBundles = canView,
             canViewMembers = canView,
             canViewRelations = canView,
-            isCurrentBunch = internal
+            isCurrentBunch = internal,
+            suspension = if (internal) suspensions.active(bunchId)?.let(BunchSuspensionNotice::from) else null
         )
     }
 

@@ -55,7 +55,9 @@ query의 `viewerBunchId`·`currentBunchId` 선택 정책을 대체한다. 이 �
   `BunchHomeResponse`를 반환한다. 별도 외부 조회 경로나 응답 wrapper를 제공하지 않는다.
 - 응답은 기존 `BunchHomeResponse` 필드에 `currentBunchId`, `accessScope`,
   `canViewBundles`, `canViewMembers`, `canViewRelations`, `followState`, `followId`,
-  `isCurrentBunch`를 포함한다. `followState`·`followId`는 서버 현재 번치→대상 번치
+  `isCurrentBunch`, `suspension`을 포함한다. `suspension`은 그 번치가 운영 정책으로 이용 정지 중일 때 **번치 멤버(`INTERNAL`)에게만**
+  `{endsAt, permanent}`(영구 정지는 `endsAt: null`, `permanent: true`)이고 아니면 `null`이다(어드민 명세 9.3.12 로직 3).
+  `followState`·`followId`는 서버 현재 번치→대상 번치
   관계이며, 현재 번치가 없거나 자기 대상이면 각각 `NONE`·`null`이다. `isCurrentBunch`는
   `currentBunchId == bunch.id`일 때만 `true`이고, 다른 자신의 ACTIVE 소속을 조회한
   `EXTERNAL` 응답에서는 `false`다.
@@ -139,6 +141,8 @@ query의 `viewerBunchId`·`currentBunchId` 선택 정책을 대체한다. 이 �
 
 ## 홈·전환 읽기
 
+- 이용 정지 번치도 `activeBunches`에 남고 항목의 `suspension`(`{endsAt, permanent}`)으로 구분한다. 정지 번치로의 전환과 비멤버의
+  홈 조회 거절은 [번치 이용 제한](admin-report-action.md)(#294)을 따른다.
 - 내부 홈의 `draftCount/publishedCount/stage`는 [BundleService.summary](../../src/main/kotlin/com/bunch/bundle/service/BundleService.kt)의 실제 집계를 재사용한다. Stage 기준은 `0/2/6/10`이고 공개·비공개 `PUBLISHED`를 모두 센다. 외부 응답의 두 count는 `null`이고 stage만 같은 실제 기준으로 유지한다.
 - `followerCount/followingCount`는 #51의 승인 관계 및 양방향 block 필터를 적용한 repository count를 사용한다. 미구현 값을 0으로 채우지 않는다.
 - 목록의 `defaultBunchId`와 `activeBunches`는 인증 회원의 ACTIVE 소속을 `lastUsedAt DESC, membershipId DESC`로 계산한다. 소속 0개면 current와 default는 `null`이며, query 입력으로 순서를 바꾸지 않는다.

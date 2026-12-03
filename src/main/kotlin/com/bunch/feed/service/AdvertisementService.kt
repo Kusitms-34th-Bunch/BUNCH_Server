@@ -8,12 +8,14 @@ import com.bunch.feed.dto.AdvertisementPlacement
 import com.bunch.feed.dto.AdvertisementResponse
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
+import com.bunch.global.image.ImageUrls
 import com.bunch.member.domain.MemberRepository
 import com.bunch.kok.dto.KokResponse
 import com.bunch.kok.service.KokService
 import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
 
 @Service
 class AdvertisementService(
@@ -23,7 +25,9 @@ class AdvertisementService(
     private val bunches: BunchRepository,
     private val entityManager: EntityManager,
     private val selector: AdvertisementSelector,
-    private val pins: KokService
+    private val pins: KokService,
+    private val imageUrls: ImageUrls,
+    private val clock: Clock
 ) {
     @Transactional(readOnly = true)
     fun selectForFeed(
@@ -38,7 +42,7 @@ class AdvertisementService(
         ) fail(ErrorCode.INVALID_INPUT)
         val viewer = access.viewer(userId)
         if (bundleCount == 0 || slots.isEmpty()) return AdvertisementBatchResponse(emptyList(), lastAdId)
-        val candidates = advertisements.findEligible(userId).associateBy { it.id }
+        val candidates = advertisements.findEligible(userId, clock.instant()).associateBy { it.id }
         val selected = selector.select(candidates.keys.toList(), slots.size, lastAdId)
         val selectedRows = selected.filterNotNull().distinct().map { candidates.getValue(it) }
         val cards = responses(selectedRows, viewer.currentBunchId)
@@ -56,6 +60,20 @@ class AdvertisementService(
             .orElseThrow { BusinessException(ErrorCode.RESOURCE_NOT_FOUND) }
         requireVisible(userId, advertisement)
         return responses(listOf(advertisement), viewer.currentBunchId).getValue(advertisementId)
+    }
+
+    /** The card of an advertisement was shown to the member (admin specification 9.4.13). Each call counts. */
+    @Transactional
+    fun recordImpression(userId: Long, advertisementId: Long) {
+        shownTo(userId, advertisementId)
+        advertisements.countImpression(advertisementId)
+    }
+
+    /** The photo was pressed to open the link (feed 6.1.5). Without a link nothing happens, so nothing counts. */
+    @Transactional
+    fun recordClick(userId: Long, advertisementId: Long) {
+        if (shownTo(userId, advertisementId).externalLink == null) return
+        advertisements.countClick(advertisementId)
     }
 
     @Transactional
@@ -77,7 +95,17 @@ class AdvertisementService(
         positive(advertisementId)
         lockMember(userId)
         locked(advertisementId)
-        advertisements.hide(userId, advertisementId)
+        // Hiding stays personal; the bunch the member is looking at is kept to count bunches (admin 9.4.4).
+        advertisements.hide(userId, advertisementId, access.viewer(userId).currentBunchId)
+    }
+
+    private fun shownTo(userId: Long, advertisementId: Long): Advertisement {
+        positive(advertisementId)
+        access.viewer(userId)
+        val advertisement = advertisements.findById(advertisementId)
+            .orElseThrow { BusinessException(ErrorCode.RESOURCE_NOT_FOUND) }
+        requireVisible(userId, advertisement)
+        return advertisement
     }
 
     private fun responses(rows: List<Advertisement>, currentBunchId: Long?): Map<Long, AdvertisementResponse> {
@@ -94,7 +122,8 @@ class AdvertisementService(
                 id = row.id,
                 name = row.name,
                 introduction = row.introduction,
-                photoUrl = row.photoUrl,
+                locationGuide = row.locationGuide,
+                photoUrl = photoUrl(row),
                 tags = row.tags,
                 externalLink = row.externalLink,
                 place = place,
@@ -105,8 +134,11 @@ class AdvertisementService(
         }
     }
 
+    private fun photoUrl(advertisement: Advertisement): String =
+        advertisement.photoAsset?.let { imageUrls.full(it.objectKey) } ?: requireNotNull(advertisement.photoUrl)
+
     private fun requireVisible(userId: Long, advertisement: Advertisement) {
-        if (!advertisement.active || advertisements.isHidden(userId, advertisement.id)) {
+        if (!advertisement.shownAt(clock.instant()) || advertisements.isHidden(userId, advertisement.id)) {
             fail(ErrorCode.RESOURCE_NOT_FOUND)
         }
     }

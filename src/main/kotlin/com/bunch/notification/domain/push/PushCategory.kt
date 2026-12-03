@@ -39,12 +39,16 @@ enum class PushCategory(val types: Set<NotificationType>) {
     );
 
     companion object {
-        // Pushed whenever the app push toggle is on and never switched off one by one (7.3.2):
-        // removed from a bunch (14), bunch deleted (15) and bunch visibility changed (16).
+        // Pushed whenever the app push toggle is on and never switched off one by one (7.3.2, admin 9.3.20):
+        // removed from a bunch (14), bunch deleted (15), bunch visibility changed (16) and suspension notices.
         val ALWAYS: Set<NotificationType> = setOf(
             NotificationType.MEMBER_REMOVED,
             NotificationType.BUNCH_DELETED,
-            NotificationType.BUNCH_VISIBILITY_CHANGED
+            NotificationType.BUNCH_VISIBILITY_CHANGED,
+            NotificationType.BUNCH_SUSPENDED,
+            NotificationType.BUNCH_SUSPENSION_RELEASED,
+            NotificationType.MEMBER_SUSPENDED,
+            NotificationType.MEMBER_SUSPENSION_RELEASED
         )
 
         fun of(type: NotificationType): PushCategory? = entries.firstOrNull { type in it.types }

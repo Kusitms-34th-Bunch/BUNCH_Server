@@ -39,7 +39,7 @@ class PublishedNotificationAccess(
         if (bundle.bunchId != ownerBunchId) return false
         if (target.commentId != null) {
             val comment = comments.visible(bundleId, target.commentId, viewerBunchId) ?: return false
-            if (comment.deletedAt != null) return false
+            if (comment.deletedAt != null || comment.hiddenAt != null) return false
         }
         val sourceBunchId = target.sourceBunchId ?: return true
         return sourceBunchId in repository.visibleBunchIds(viewerBunchId, listOf(sourceBunchId))

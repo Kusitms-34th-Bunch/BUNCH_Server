@@ -28,6 +28,7 @@ enum class ErrorCode(
     MEMBER_WITHDRAWAL_OWNER_REQUIRED("USER_005", "error.member_withdrawal_owner_required", 409),
     APPLE_AUTHORIZATION_CODE_REQUIRED("USER_006", "error.apple_authorization_code_required", 400),
     APPLE_REVOKE_FAILED("USER_007", "error.apple_revoke_failed", 503),
+    MEMBER_SUSPENDED("USER_008", "error.member_suspended", 403),
     PROFILE_IMAGE_FAILED("IMAGE_001", "error.profile_image_failed", 503),
     PHOTO_IMAGE_STORAGE_FAILED("PHOTO_007", "error.photo_image_storage_failed", 503),
     BUNCH_NAME_TAKEN("BUNCH_001", "error.bunch_name_taken", 409),
@@ -41,6 +42,8 @@ enum class ErrorCode(
     BUNCH_PROFILE_UNAVAILABLE("BUNCH_009", "error.bunch_profile_unavailable", 404),
     CURRENT_BUNCH_REQUIRED("BUNCH_010", "error.current_bunch_required", 409),
     BUNCH_REPORT_LIMIT_EXCEEDED("BUNCH_011", "error.bunch_report_limit_exceeded", 409),
+    BUNCH_SUSPENDED("BUNCH_012", "error.bunch_suspended", 403),
+    BUNCH_PROFILE_SUSPENDED("BUNCH_013", "error.bunch_profile_suspended", 409),
     FEED_CURSOR_CONTEXT_CHANGED("FEED_001", "error.feed_cursor_context_changed", 409),
     INVALID_INVITATION("INVITE_001", "error.invalid_invitation", 404),
     IDEMPOTENCY_CONFLICT("REQUEST_001", "error.idempotency_conflict", 409),
@@ -53,5 +56,8 @@ enum class ErrorCode(
     PHOTO_DAILY_LIMIT_EXCEEDED("PHOTO_002", "error.photo_daily_limit_exceeded", 409),
     PHOTO_BATCH_LIMIT_EXCEEDED("PHOTO_003", "error.photo_batch_limit_exceeded", 409),
     PHOTO_SELECTION_CHANGED("PHOTO_004", "error.photo_selection_changed", 409),
-    RATE_LIMITED("REQUEST_002", "error.rate_limited", 429)
+    RATE_LIMITED("REQUEST_002", "error.rate_limited", 429),
+    ADMIN_LOGIN_FAILED("ADMIN_001", "error.admin_login_failed", 401),
+    REPORT_STATE_CONFLICT("ADMIN_002", "error.report_state_conflict", 409),
+    SPOT_STATE_CONFLICT("ADMIN_003", "error.spot_state_conflict", 409)
 }

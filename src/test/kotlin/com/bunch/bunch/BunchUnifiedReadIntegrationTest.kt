@@ -507,7 +507,7 @@ class BunchUnifiedReadIntegrationTest : BunchIntegrationSupport() {
             "bunch", "myMembership", "permissions", "profileVersion", "membershipVersion",
             "memberCount", "followerCount", "followingCount", "draftCount", "publishedCount",
             "stage", "unreadCount", "currentBunchId", "accessScope", "followState", "followId",
-            "canViewBundles", "canViewMembers", "canViewRelations", "isCurrentBunch"
+            "canViewBundles", "canViewMembers", "canViewRelations", "isCurrentBunch", "suspension"
         )
         private val PERMISSION_KEYS = setOf(
             "canEditProfile", "canDeleteBunch", "canManageRoles", "canTransferOwner", "canBlock",

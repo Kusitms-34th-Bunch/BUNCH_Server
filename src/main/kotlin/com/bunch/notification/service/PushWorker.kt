@@ -119,16 +119,20 @@ class PushWorker(
             cancel(job, "RecipientUnavailable")
             return null
         }
-        val sessionActive = try {
-            sessions.isActive(job.sessionId.toString(), job.recipientMemberId)
-        } catch (_: RuntimeException) {
-            job.availableAt = now.plus(RETRY_DELAY)
-            job.lastErrorCode = "SessionStoreUnavailable"
-            return null
-        }
-        if (!sessionActive) {
-            cancel(job, "SessionEnded")
-            return null
+        // Admin suspension notices must still reach a suspended member after the 14-day Redis session expires
+        // (e.g. a 30-day suspension); logout, withdrawal and token reassignment already delete/cancel push_devices.
+        if (job.type !in ADMIN_SUSPENSION_TYPES) {
+            val sessionActive = try {
+                sessions.isActive(job.sessionId.toString(), job.recipientMemberId)
+            } catch (_: RuntimeException) {
+                job.availableAt = now.plus(RETRY_DELAY)
+                job.lastErrorCode = "SessionStoreUnavailable"
+                return null
+            }
+            if (!sessionActive) {
+                cancel(job, "SessionEnded")
+                return null
+            }
         }
         try {
             job.payload = payloads.fitForDelivery(job.payload)
@@ -149,8 +153,12 @@ class PushWorker(
     private fun eligible(job: PushJob): Boolean {
         val member = members.findById(job.recipientMemberId).orElse(null) ?: return false
         if (member.accountStatus != AccountStatus.ACTIVE || member.signupStatus != SignupStatus.COMPLETED) return false
-        if (job.type == NotificationType.MEMBER_REMOVED || job.type == NotificationType.BUNCH_DELETED) return true
-        if (memberships.findByMemberIdAndBunchIdAndStatus(job.recipientMemberId, job.bunchId) == null) return false
+        if (job.type in DETACHED_NON_BUNCH_TYPES) return true
+        val bunchId = job.bunchId ?: return false
+        if (memberships.findByMemberIdAndBunchIdAndStatus(job.recipientMemberId, bunchId) == null) return false
+        if (job.type == NotificationType.BUNCH_SUSPENDED || job.type == NotificationType.BUNCH_SUSPENSION_RELEASED) {
+            return true
+        }
         val target = job.payload.target
         val kind = target["kind"]?.toString() ?: return false
         return when (kind) {
@@ -159,7 +167,7 @@ class PushWorker(
                 val bundle = bundles.findById(bundleId).orElse(null) ?: return false
                 val participant = participants.findByBundleIdAndMemberId(bundleId, job.recipientMemberId)
                     ?: return false
-                bundle.bunchId == job.bunchId && bundle.status == BundleStatus.DRAFT &&
+                bundle.bunchId == bunchId && bundle.status == BundleStatus.DRAFT &&
                     (job.type != NotificationType.COMMENT_REMINDER ||
                         (participant.remindersCancelledAt == null &&
                             comments.findByBundleIdAndMemberId(bundleId, job.recipientMemberId)?.content?.isBlank() != false))
@@ -167,10 +175,10 @@ class PushWorker(
             NotificationTargetKind.BUNDLE.name, NotificationTargetKind.BUNDLE_COMMENTS.name -> {
                 val bundleId = (target["bundleId"] as? Number)?.toLong() ?: return false
                 publishedAccess.canDeliver(
-                    job.bunchId,
+                    bunchId,
                     NotificationTarget(
                         kind = NotificationTargetKind.valueOf(kind),
-                        bunchId = job.bunchId,
+                        bunchId = bunchId,
                         bundleId = bundleId,
                         targetBunchId = (target["targetBunchId"] as? Number)?.toLong(),
                         sourceBunchId = (target["sourceBunchId"] as? Number)?.toLong(),
@@ -180,7 +188,7 @@ class PushWorker(
             }
             NotificationTargetKind.OTHER_BUNCH_PROFILE.name -> {
                 val targetId = (target["targetBunchId"] as? Number)?.toLong() ?: return false
-                bunches.existsById(targetId) && !blocks.blocked(job.bunchId, targetId)
+                bunches.existsById(targetId) && !blocks.blocked(bunchId, targetId)
             }
             NotificationTargetKind.BUNCH_HOME.name, NotificationTargetKind.MEMBERS.name,
             NotificationTargetKind.ROLE_PERMISSIONS.name, NotificationTargetKind.DRAFT_LIST.name -> true
@@ -228,5 +236,17 @@ class PushWorker(
     private companion object {
         const val MAX_ATTEMPTS = 5
         val RETRY_DELAY: Duration = Duration.ofMinutes(15)
+        val ADMIN_SUSPENSION_TYPES = setOf(
+            NotificationType.BUNCH_SUSPENDED,
+            NotificationType.BUNCH_SUSPENSION_RELEASED,
+            NotificationType.MEMBER_SUSPENDED,
+            NotificationType.MEMBER_SUSPENSION_RELEASED
+        )
+        val DETACHED_NON_BUNCH_TYPES = setOf(
+            NotificationType.MEMBER_REMOVED,
+            NotificationType.BUNCH_DELETED,
+            NotificationType.MEMBER_SUSPENDED,
+            NotificationType.MEMBER_SUSPENSION_RELEASED
+        )
     }
 }
