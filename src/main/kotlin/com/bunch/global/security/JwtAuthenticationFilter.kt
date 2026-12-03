@@ -3,6 +3,8 @@ package com.bunch.global.security
 import com.bunch.global.common.ApiResponse
 import com.bunch.global.exception.ErrorCode
 import com.bunch.global.redis.RefreshTokenRepository
+import com.bunch.member.dto.MemberSuspensionNotice
+import com.bunch.member.service.MemberSuspensionGuard
 import com.fasterxml.jackson.databind.ObjectMapper
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
@@ -17,7 +19,8 @@ import org.springframework.web.filter.OncePerRequestFilter
 class JwtAuthenticationFilter(
     private val tokenProvider: TokenProvider,
     private val sessions: RefreshTokenRepository,
-    private val objectMapper: ObjectMapper
+    private val objectMapper: ObjectMapper,
+    private val suspensions: MemberSuspensionGuard
 ) : OncePerRequestFilter() {
     override fun doFilterInternal(
         request: HttpServletRequest,
@@ -34,11 +37,7 @@ class JwtAuthenticationFilter(
                     tokenProvider.validateToken(token) && tokenProvider.isAccessToken(token) ->
                         tokenProvider.getAuthentication(token)
                     tokenProvider.isWsToken(token) -> {
-                        SecurityContextHolder.clearContext()
-                        val error = ErrorCode.UNAUTHORIZED
-                        response.status = error.status
-                        response.contentType = "application/json;charset=UTF-8"
-                        objectMapper.writeValue(response.writer, ApiResponse.fail(error.code, error.messageKey))
+                        refuse(response, ErrorCode.UNAUTHORIZED)
                         return
                     }
                     else -> null
@@ -52,20 +51,19 @@ class JwtAuthenticationFilter(
                 val sessionId = (
                     authentication.details as JwtSessionDetails
                 ).sessionId
-                val active = try {
-                    sessions.isActive(
-                        sessionId,
-                        authentication.principal.toString().toLong()
-                    )
+                val memberId = authentication.principal.toString().toLong()
+                val active: Boolean
+                val suspension: MemberSuspensionNotice?
+                try {
+                    active = sessions.isActive(sessionId, memberId)
+                    suspension = if (active && !passesSuspension(request)) suspensions.active(memberId) else null
                 } catch (_: DataAccessException) {
-                    SecurityContextHolder.clearContext()
-                    val error = ErrorCode.AUTH_SESSION_UNAVAILABLE
-                    response.status = error.status
-                    response.contentType = "application/json;charset=UTF-8"
-                    objectMapper.writeValue(
-                        response.writer,
-                        ApiResponse.fail(error.code, error.messageKey)
-                    )
+                    refuse(response, ErrorCode.AUTH_SESSION_UNAVAILABLE)
+                    return
+                }
+                // The session stays: the member can use the app again when the suspension is over.
+                if (suspension != null) {
+                    refuse(response, ErrorCode.MEMBER_SUSPENDED, suspension)
                     return
                 }
                 if (active) {
@@ -79,5 +77,27 @@ class JwtAuthenticationFilter(
             }
         }
         filterChain.doFilter(request, response)
+    }
+
+    // A suspended member may still log out. Logging in and reissuing are checked by AuthService.
+    private fun passesSuspension(request: HttpServletRequest): Boolean =
+        request.requestURI == LOGOUT_PATH || request.requestURI == REISSUE_PATH ||
+            (request.requestURI.startsWith(AUTH_PATH) && request.requestURI.endsWith("/login"))
+
+    private fun refuse(
+        response: HttpServletResponse,
+        error: ErrorCode,
+        detail: Any? = null
+    ) {
+        SecurityContextHolder.clearContext()
+        response.status = error.status
+        response.contentType = "application/json;charset=UTF-8"
+        objectMapper.writeValue(response.writer, ApiResponse.fail(error.code, error.messageKey, detail))
+    }
+
+    private companion object {
+        const val AUTH_PATH = "/api/v1/auth/"
+        const val LOGOUT_PATH = "${AUTH_PATH}logout"
+        const val REISSUE_PATH = "${AUTH_PATH}reissue"
     }
 }

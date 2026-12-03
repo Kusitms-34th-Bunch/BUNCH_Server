@@ -1,8 +1,9 @@
 # 어드민 번치 스팟 관리 서버·DB 계약
 
-이슈 #283(등록·수정), #285(목록·상세·노출 중지). 원문은 어드민 기능명세 9.4(ADMIN-04)이다. BUNCH SPOT은 피드 광고 카드
+이슈 #283(등록·수정), #285(목록·상세·노출 중지), #286(성과 집계). 원문은 어드민 기능명세 9.4(ADMIN-04)이다.
+BUNCH SPOT은 피드 광고 카드
 ([피드 광고](feed-ads.md))다. 모든 API는 관리자 인증이 필요하다([관리자 인증](admin-auth.md)).
-성과 집계(9.4.4의 콕·숨김 열, 9.4.13의 성과)는 아직 제공하지 않는다.
+성과를 모으는 앱 API는 [피드 광고](feed-ads.md)에 있다.
 
 ## API
 
@@ -36,7 +37,8 @@
 ### 응답
 
 `{id, status, name, introduction, tags, locationGuide, externalLink, place, startDate, endDate, photoUrl,
-createdAt, updatedAt, changes}`. `status`는 `DRAFT`, `SCHEDULED`, `LIVE`, `ENDED`다. 임시 저장은 비어 있는 값이 `null`이다.
+createdAt, updatedAt, changes, performance}`. `status`는 `DRAFT`, `SCHEDULED`, `LIVE`, `ENDED`다.
+임시 저장은 비어 있는 값이 `null`이다.
 `photoUrl`은 서명 URL(2시간)이며, 이전 방식의 광고는 저장된 주소 그대로다.
 
 잘못된 값은 `COMMON_001/400`(`error.detail.field`), 없는 ID는 `RESOURCE_001/404`,
@@ -85,7 +87,8 @@ EXIF 방향을 적용해 JPEG로 다시 써서 저장한다(촬영 위치 등 �
 | `page`, `size` | 기본 1, 20. `size`는 100 이하 |
 
 응답은 `{items, totalCount, tabCounts, page, size}`다. `items`는
-`{id, status, name, introduction, photoUrl, locationGuide, startDate, endDate, createdAt}`이고 없는 값은 `null`이다.
+`{id, status, name, introduction, photoUrl, locationGuide, startDate, endDate, createdAt, kokBunches,
+hiddenBunches}`이고 없는 값은 `null`이다. `kokBunches`, `hiddenBunches`는 임시 저장과 노출 예정이면 `null`이다.
 `tabCounts`는 `{all, live, scheduled, draft, ended}`로 검색어와 관계없는 전체 건수다.
 
 ## 노출 중지
@@ -97,6 +100,27 @@ EXIF 방향을 적용해 JPEG로 다시 써서 저장한다(촬영 위치 등 �
 - 콕한 장소는 남는다.
 - 종료한 스팟과 임시 저장은 `ADMIN_003/409`, 없는 ID는 `RESOURCE_001/404`다.
 
+## 성과
+
+상세의 `performance`는 임시 저장과 노출 예정이면 `null`이다(9.4.4 화면 3, 9.4.13 예외).
+
+| 필드 | 설명 |
+| --- | --- |
+| `startDate`, `lastDate` | 센 첫날과 마지막 날. 마지막 날은 오늘이며, 종료·중지했으면 그날 |
+| `elapsedDays` | 첫날을 1일로 센 경과일. 시작 전에 중지했으면 0, 기간이 없는 이전 광고는 `null` |
+| `impressions`, `clicks` | 앱이 호출한 노출 수와 사진 클릭 수 |
+| `dailyAverageImpressions` | 노출 ÷ 경과일, 정수 반올림. 경과일이 없거나 0이면 `null` |
+| `kokBunches` | 이 스팟에서 콕한 장소가 남아 있는 번치 수 |
+| `hiddenBunches` | 멤버가 이 번치를 보고 있을 때 카드를 숨긴 번치 수 |
+| `kokRate`, `clickRate`, `hiddenRate` | 노출 대비 %. 소수 첫째 자리, 0.1% 미만은 둘째 자리. 노출 0이면 `null` |
+| `aggregatedAt` | 집계한 시각. 첫 집계 전이면 `null`이고 수는 0 |
+
+- 1시간마다 모든 스팟을 다시 센다(9.4.13 로직 1). 서버를 시작할 때도 한 번 센다.
+  주기는 `admin.spot-metrics.interval-ms`(기본 3600000)이며 `async-job.worker.enabled=false`면 돌지 않는다.
+- 콕을 빼면 다음 집계에서 줄어든다. 번치에 이미 있던 장소를 광고에서 다시 콕해도 새로 세지 않는다.
+- 이 기능 전에 숨긴 기록과 소속 번치가 없는 회원의 숨김은 번치 수에 넣지 않는다.
+- 천 단위 쉼표와 「-」 같은 표시는 화면에서 한다.
+
 ## 노출 순서
 
 피드의 선택 방식은 바꾸지 않았다([피드 광고](feed-ads.md)의 랜덤). 어드민 9.4.9의 「등록 순서대로 번갈아」와
@@ -107,3 +131,5 @@ EXIF 방향을 적용해 JPEG로 다시 써서 저장한다(촬영 위치 등 �
 `V67__bunch_spot.sql`: `feed_advertisements`에 `photo_asset_id`, `location_guide`, `starts_at`, `ends_at`을
 추가하고 `photo_url`의 `NOT NULL`을 없앤다(둘 중 하나는 필수). `spot_drafts`, `spot_changes`를 만든다.
 `V68__spot_stop.sql`: `feed_advertisements`에 `stopped_at`을 추가한다.
+`V69__spot_metrics.sql`: `spot_counters`(노출·클릭 수), `spot_metrics`(집계 결과)를 만들고
+`feed_advertisement_hides`에 `bunch_id`를 추가한다.

@@ -2,8 +2,10 @@ package com.bunch.admin.service
 
 import com.bunch.admin.dto.AdminSpotChange
 import com.bunch.admin.dto.AdminSpotChangeType
+import com.bunch.admin.dto.AdminSpotPerformance
 import com.bunch.admin.dto.AdminSpotRequest
 import com.bunch.admin.dto.AdminSpotResponse
+import com.bunch.feed.domain.SpotMetricsRepository
 import com.bunch.feed.domain.SpotPeriod
 import com.bunch.feed.domain.SpotRepository
 import com.bunch.feed.domain.SpotSaveMode
@@ -35,6 +37,7 @@ import java.time.temporal.ChronoUnit
 @Service
 class AdminSpotService(
     private val spots: SpotRepository,
+    private val metrics: SpotMetricsRepository,
     private val storage: SpotImageStorage,
     private val images: ImageAssetService,
     private val assets: ImageAssetRepository,
@@ -166,14 +169,17 @@ class AdminSpotService(
         now: Instant
     ): AdminSpotResponse {
         spots.findDraft(spotId)?.let {
-            return response(it.id, SpotStatus.DRAFT, it.content, it.photo, it.createdAt, it.updatedAt, emptyList())
+            return response(it.id, SpotStatus.DRAFT, it.content, it.photo, it.createdAt, it.updatedAt)
         }
         val spot = spots.findRegistered(spotId) ?: notFound()
         val status = SpotStatus.registered(spot.active, spot.startsAt, spot.endsAt, now)
         val changes = spots.findChanges(spot.id).map {
             AdminSpotChange(it.changedAt, AdminSpotChangeType.EDIT, it.content)
         }
-        return response(spot.id, status, spot.content, spot.photo, spot.createdAt, spot.updatedAt, changes)
+        val performance = AdminSpotPerformances.of(spot, status, metrics.find(spot.id), now)
+        return response(
+            spot.id, status, spot.content, spot.photo, spot.createdAt, spot.updatedAt, changes, performance
+        )
     }
 
     private fun response(
@@ -183,7 +189,8 @@ class AdminSpotService(
         photo: SpotPhoto?,
         createdAt: Instant,
         updatedAt: Instant,
-        changes: List<AdminSpotChange>
+        changes: List<AdminSpotChange> = emptyList(),
+        performance: AdminSpotPerformance? = null
     ) = AdminSpotResponse(
         id = id,
         status = status,
@@ -198,7 +205,8 @@ class AdminSpotService(
         photoUrl = photo?.objectKey?.let(imageUrls::full) ?: photo?.url,
         createdAt = createdAt,
         updatedAt = updatedAt,
-        changes = changes
+        changes = changes,
+        performance = performance
     )
 
     private fun <T : Any> keeping(

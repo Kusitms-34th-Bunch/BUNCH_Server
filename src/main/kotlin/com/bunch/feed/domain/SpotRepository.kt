@@ -218,6 +218,7 @@ class SpotRepository(
             active = row.getBoolean("active"),
             startsAt = startsAt,
             endsAt = endsAt,
+            stoppedAt = row.getTimestamp("stopped_at")?.toInstant(),
             createdAt = row.getTimestamp("created_at").toInstant(),
             updatedAt = row.getTimestamp("updated_at").toInstant()
         )

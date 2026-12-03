@@ -62,6 +62,20 @@ class AdvertisementService(
         return responses(listOf(advertisement), viewer.currentBunchId).getValue(advertisementId)
     }
 
+    /** The card of an advertisement was shown to the member (admin specification 9.4.13). Each call counts. */
+    @Transactional
+    fun recordImpression(userId: Long, advertisementId: Long) {
+        shownTo(userId, advertisementId)
+        advertisements.countImpression(advertisementId)
+    }
+
+    /** The photo was pressed to open the link (feed 6.1.5). Without a link nothing happens, so nothing counts. */
+    @Transactional
+    fun recordClick(userId: Long, advertisementId: Long) {
+        if (shownTo(userId, advertisementId).externalLink == null) return
+        advertisements.countClick(advertisementId)
+    }
+
     @Transactional
     fun pin(userId: Long, advertisementId: Long): KokResponse {
         positive(advertisementId)
@@ -81,7 +95,17 @@ class AdvertisementService(
         positive(advertisementId)
         lockMember(userId)
         locked(advertisementId)
-        advertisements.hide(userId, advertisementId)
+        // Hiding stays personal; the bunch the member is looking at is kept to count bunches (admin 9.4.4).
+        advertisements.hide(userId, advertisementId, access.viewer(userId).currentBunchId)
+    }
+
+    private fun shownTo(userId: Long, advertisementId: Long): Advertisement {
+        positive(advertisementId)
+        access.viewer(userId)
+        val advertisement = advertisements.findById(advertisementId)
+            .orElseThrow { BusinessException(ErrorCode.RESOURCE_NOT_FOUND) }
+        requireVisible(userId, advertisement)
+        return advertisement
     }
 
     private fun responses(rows: List<Advertisement>, currentBunchId: Long?): Map<Long, AdvertisementResponse> {

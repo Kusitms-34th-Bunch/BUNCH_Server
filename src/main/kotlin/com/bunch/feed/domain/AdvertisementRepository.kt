@@ -32,8 +32,22 @@ interface AdvertisementRepository : JpaRepository<Advertisement, Long> {
 
     @Modifying
     @Query(value = """
-        INSERT INTO feed_advertisement_hides (member_id, advertisement_id)
-        VALUES (:memberId, :advertisementId) ON CONFLICT DO NOTHING
+        INSERT INTO feed_advertisement_hides (member_id, advertisement_id, bunch_id)
+        VALUES (:memberId, :advertisementId, :bunchId) ON CONFLICT DO NOTHING
     """, nativeQuery = true)
-    fun hide(memberId: Long, advertisementId: Long): Int
+    fun hide(memberId: Long, advertisementId: Long, bunchId: Long?): Int
+
+    @Modifying
+    @Query(value = """
+        INSERT INTO spot_counters (advertisement_id, impressions) VALUES (:advertisementId, 1)
+        ON CONFLICT (advertisement_id) DO UPDATE SET impressions = spot_counters.impressions + 1
+    """, nativeQuery = true)
+    fun countImpression(advertisementId: Long): Int
+
+    @Modifying
+    @Query(value = """
+        INSERT INTO spot_counters (advertisement_id, clicks) VALUES (:advertisementId, 1)
+        ON CONFLICT (advertisement_id) DO UPDATE SET clicks = spot_counters.clicks + 1
+    """, nativeQuery = true)
+    fun countClick(advertisementId: Long): Int
 }

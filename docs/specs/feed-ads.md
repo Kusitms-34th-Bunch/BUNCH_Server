@@ -43,6 +43,12 @@ pinned, pinId, canPin}`, place는 `{provider, externalId, name, address}`다.
   회원→광고 행 순서로 잠그며 번치 잠금은 필요 없다.
   해제 API가 없고 중복·동시 호출도 200/data=null이다. 비활성 광고도 숨길 수 있다.
   같은 번치의 다른 멤버와 번치 전환에 영향을 주지 않는다.
+  어드민의 숨김 번치 수를 세기 위해 숨길 때의 현재 번치를 함께 저장한다(#286).
+- `POST /api/v1/feed/advertisements/{advertisementId}/impressions`: 카드가 화면에 보였을 때 호출한다(#286).
+- `POST /api/v1/feed/advertisements/{advertisementId}/clicks`: 사진을 눌러 외부 링크를 열 때 호출한다.
+  두 API는 본문 없이 200/data=null이며 호출마다 1회 센다. 외부 링크가 없는 광고의 클릭은 세지 않는다.
+  보이지 않는 광고(노출 중이 아니거나 내가 숨긴 광고)는 `RESOURCE_001/404`다. 소속 0개도 호출할 수 있다.
+  수치는 [어드민 번치 스팟](admin-spot.md)이 집계한다. 「노출」로 볼 화면 기준은 앱과 정한다.
 - `PUT /api/v1/feed/advertisements/{advertisementId}/pin`: 본문 없이 실제 광고 장소를 콕.
   H가 회원→서버 현재 번치→실제 광고 행 순서로 잠근다.
   번치 잠금 뒤 refresh·현재 ACTIVE 소속을 재검사하고 광고 활성·개인 숨김을 검증한 뒤
@@ -57,7 +63,7 @@ RESOURCE_001/404, 미가입 AUTH_015/403, 비활성 계정 AUTH_001/401,
 ## DB 관리
 
 V29에서 광고와 개인 숨김을 만든다. 등록·수정은 #283의 [어드민 번치 스팟](admin-spot.md) API가 하며,
-V67이 올린 사진·위치 안내·노출 기간을 추가했다. 아래 SQL은 그 전의 방식이다.
+V67이 올린 사진·위치 안내·노출 기간을, V69가 노출·클릭 수와 집계 결과, 숨김의 번치를 추가했다. 아래 SQL은 그 전의 방식이다.
 장소는 공용 PlaceDetails.of와 같은 provider·외부 ID·이름·주소 계약이다.
 광고를 하드 삭제하면 개인 숨김은 CASCADE, 기존 핀의 광고 ID는 논리 참조로 남기고
 장소 스냅샷은 보존한다. 평상시 운영은 active=false로 중단한다.
