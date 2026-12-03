@@ -1,6 +1,7 @@
 package com.bunch.global.security
 
 import com.bunch.global.redis.RefreshTokenRepository
+import com.bunch.member.service.MemberSuspensionGuard
 import io.jsonwebtoken.Jwts
 import io.jsonwebtoken.SignatureAlgorithm
 import io.jsonwebtoken.security.Keys
@@ -23,7 +24,8 @@ class JwtAuthenticationFilterTest {
     private val tokens = TokenProvider(Base64.getEncoder().encodeToString(ByteArray(64) { 7 }))
     private val sessions = mock(RefreshTokenRepository::class.java)
     private val objectMapper = jacksonObjectMapper()
-    private val filter = JwtAuthenticationFilter(tokens, sessions, objectMapper)
+    private val filter =
+        JwtAuthenticationFilter(tokens, sessions, objectMapper, mock(MemberSuspensionGuard::class.java))
     private val chain = mock(FilterChain::class.java)
     private val request = MockHttpServletRequest()
     private val response = MockHttpServletResponse()

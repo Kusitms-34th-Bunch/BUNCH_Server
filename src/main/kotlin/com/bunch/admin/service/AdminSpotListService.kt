@@ -39,6 +39,7 @@ class AdminSpotListService(
         // One time for the rows and the counts, so that a spot is in the same state in both.
         val now = clock.instant()
         val items = spots.find(status, searchField, searched, sort, now, size, (page - 1L) * size).map {
+            val shown = it.status == SpotStatus.LIVE || it.status == SpotStatus.ENDED
             AdminSpotListItem(
                 id = it.id,
                 status = it.status,
@@ -48,7 +49,9 @@ class AdminSpotListService(
                 locationGuide = it.locationGuide,
                 startDate = it.startDate,
                 endDate = it.endDate,
-                createdAt = it.createdAt
+                createdAt = it.createdAt,
+                kokBunches = it.kokBunches.takeIf { shown },
+                hiddenBunches = it.hiddenBunches.takeIf { shown }
             )
         }
         val counts = spots.countByStatus(now)

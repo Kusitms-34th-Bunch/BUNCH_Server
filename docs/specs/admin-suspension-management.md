@@ -14,7 +14,11 @@
 | `GET /api/v1/admin/bunches/{bunchId}` | 번치 상세(정지 중·해제됨) | 9.2.8, 9.2.11 |
 | `GET /api/v1/admin/bunches/{bunchId}/reports` | 번치 번들 신고 내역 | 9.2.9 |
 
-정지 이력이 없는 대상의 상세·신고 내역은 `404`다.
+정지 이력이 없는 대상의 상세와 회원 신고 내역은 `404`다.
+
+**번치 번들 신고 내역은 정지 이력이 없는 번치도 조회한다**(#296). 번들 신고의 누적 신고에서 이동하기 때문이다(9.3.15).
+응답의 `bunch`는 화면 상단의 번치 요약 `{bunchId, name, status, deleted, adminNickname, memberCount}`이고, 회원 신고 내역에서는
+`null`이다. `status`는 지금 정지 중이면 `SUSPENDED`, 아니면 `NORMAL`이다. 번치도 신고도 정지 이력도 없는 ID는 `404`다.
 
 ## 목록
 

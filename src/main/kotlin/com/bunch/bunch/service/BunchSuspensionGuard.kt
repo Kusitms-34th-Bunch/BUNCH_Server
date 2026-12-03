@@ -17,8 +17,13 @@ class BunchSuspensionGuard(
     /** The suspension the bunch is under now, or null. */
     fun active(bunchId: Long): BunchSuspension? = suspensions.findActive(bunchId, clock.instant())
 
-    /** Refuses making and publishing a bundle while the bunch is suspended; the answer carries the end. */
+    /** Refuses what a suspended bunch may not do; the answer carries the end. */
     fun requireNotSuspended(bunchId: Long) {
         active(bunchId)?.let { throw BusinessException(ErrorCode.BUNCH_SUSPENDED, BunchSuspensionNotice.from(it)) }
+    }
+
+    /** Refuses those who are not its members what a suspended bunch shows; they are not told until when. */
+    fun requireProfileAvailable(bunchId: Long) {
+        if (active(bunchId) != null) throw BusinessException(ErrorCode.BUNCH_PROFILE_SUSPENDED)
     }
 }

@@ -60,7 +60,9 @@ data class MyBunchItem(
     val bunch: BunchCardResponse,
     val myMembership: MyMembershipResponse,
     val unreadCount: Long,
-    val lastUsedAt: Instant
+    val lastUsedAt: Instant,
+    // Set while the bunch is suspended; it stays in the list, shown as one that cannot be entered.
+    val suspension: BunchSuspensionNotice?
 )
 
 data class MyBunchesResponse(

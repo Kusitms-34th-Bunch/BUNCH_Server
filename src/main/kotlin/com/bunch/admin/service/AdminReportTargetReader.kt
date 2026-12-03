@@ -43,6 +43,7 @@ class AdminReportTargetReader(
         val now = targets.findBundle(key.targetId)
         if (now != null) {
             return AdminBundleTarget(
+                bunchId = now.bunchId,
                 title = now.title,
                 bunchName = now.bunchName,
                 bunchImageUrl = imageUrls.profile(now.bunchImageKey),
@@ -58,6 +59,7 @@ class AdminReportTargetReader(
         val content = content(stored)
 
         return AdminBundleTarget(
+            bunchId = stored?.targetBunchId,
             title = content.text("title"),
             bunchName = stored?.targetBunchName,
             bunchImageUrl = null,

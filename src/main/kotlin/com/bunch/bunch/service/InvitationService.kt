@@ -30,6 +30,7 @@ class InvitationService(
     private val accessNotices: BunchAccessNoticeService,
     private val input: InvitationInput,
     private val rateLimiter: InvitationRateLimiter,
+    private val suspensions: BunchSuspensionGuard,
     private val entityManager: EntityManager
 ) {
     private val random = SecureRandom()
@@ -121,6 +122,8 @@ class InvitationService(
             return JoinResponse(JoinOutcome.ALREADY_MEMBER, BunchResponse.from(bunch, imageUrls.profile(bunch.imageKey)))
         }
 
+        // Nobody comes into a suspended bunch (admin specification 9.3.12 logic 3).
+        suspensions.requireNotSuspended(bunch.id)
         if (memberships.countByBunchIdAndStatus(bunch.id) >= 8) fail(ErrorCode.BUNCH_FULL)
         if (memberships.countByMemberIdAndStatus(userId) >= 10) fail(ErrorCode.MEMBERSHIP_LIMIT_EXCEEDED)
         val membership = memberships.save(

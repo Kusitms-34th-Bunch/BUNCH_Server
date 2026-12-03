@@ -1,11 +1,14 @@
 package com.bunch.admin.service
 
+import com.bunch.admin.dto.AdminAccountState
+import com.bunch.admin.dto.AdminReceivedBunch
 import com.bunch.admin.dto.AdminReceivedReport
 import com.bunch.admin.dto.AdminReceivedReportListResponse
 import com.bunch.admin.dto.AdminReceivedResult
 import com.bunch.bunch.domain.BunchReportReason
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
+import com.bunch.report.domain.BunchSuspensionRepository
 import com.bunch.report.domain.ModerationActionType
 import com.bunch.report.domain.ReceivedReportRepository
 import com.bunch.report.domain.ReportOwner
@@ -13,18 +16,25 @@ import com.bunch.report.domain.ReportStatus
 import com.bunch.report.domain.ReportTargetType
 import com.bunch.report.domain.SuspensionRecordRepository
 import com.bunch.report.dto.ReceivedReportRow
+import com.bunch.report.dto.StoredSuspension
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
 import java.time.Instant
 import java.time.format.DateTimeParseException
 import java.util.Base64
 
-/** The reports a member or a bunch that was suspended received (admin specification 9.2.5, 9.2.9). */
+/**
+ * The reports a member that was suspended received (admin specification 9.2.5), and those of a bunch (9.2.9), which
+ * the count of a bundle report leads to also when the bunch was never suspended (9.3.15).
+ */
 @Service
 class AdminReceivedReportService(
     private val reports: ReceivedReportRepository,
-    private val records: SuspensionRecordRepository
+    private val records: SuspensionRecordRepository,
+    private val bunchSuspensions: BunchSuspensionRepository,
+    private val clock: Clock
 ) {
     /** A page of them, the latest first, after the one the cursor names. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -43,18 +53,20 @@ class AdminReceivedReportService(
         } else {
             records.findOfBunch(ownerId)
         }
-        // Only those that were ever suspended are managed here (9.2.1).
-        if (suspensions.isEmpty()) throw BusinessException(ErrorCode.RESOURCE_NOT_FOUND)
+        // Of members, only those that were ever suspended are managed here (9.2.1).
+        if (owner == ReportOwner.MEMBER && suspensions.isEmpty()) notFound()
 
+        val counts = reports.count(owner, ownerId)
+        val bunch = if (owner == ReportOwner.BUNCH) bunch(ownerId, suspensions, counts.total) else null
         val rows = reports.find(owner, ownerId, status, reason, after?.first, after?.second, size + 1)
         val items = rows.take(size).map { view(owner, it) }
-        val counts = reports.count(owner, ownerId)
 
         return AdminReceivedReportListResponse(
             items = items,
             totalCount = counts.total,
             statusCounts = ReportStatus.entries.associateWith { counts.byStatus[it] ?: 0L },
-            nextCursor = if (rows.size > size) items.last().let { encode(it.reportedAt, it.reportNo) } else null
+            nextCursor = if (rows.size > size) items.last().let { encode(it.reportedAt, it.reportNo) } else null,
+            bunch = bunch
         )
     }
 
@@ -64,6 +76,28 @@ class AdminReceivedReportService(
         ownerId: Long
     ): AdminReceivedReport? =
         reports.find(owner, ownerId, null, null, null, null, 1).firstOrNull()?.let { view(owner, it) }
+
+    // A bunch that is gone is still read while something is left of it; one nothing is known of is not found.
+    private fun bunch(
+        bunchId: Long,
+        suspensions: List<StoredSuspension>,
+        reportCount: Long
+    ): AdminReceivedBunch {
+        val profile = records.findBunch(bunchId)
+        if (profile.deleted && suspensions.isEmpty() && reportCount == 0L) notFound()
+        val suspended = bunchSuspensions.findActive(bunchId, clock.instant()) != null
+
+        return AdminReceivedBunch(
+            bunchId = bunchId,
+            name = profile.name,
+            status = if (suspended) AdminAccountState.SUSPENDED else AdminAccountState.NORMAL,
+            deleted = profile.deleted,
+            adminNickname = profile.adminNickname,
+            memberCount = profile.memberCount
+        )
+    }
+
+    private fun notFound(): Nothing = throw BusinessException(ErrorCode.RESOURCE_NOT_FOUND)
 
     private fun view(
         owner: ReportOwner,
