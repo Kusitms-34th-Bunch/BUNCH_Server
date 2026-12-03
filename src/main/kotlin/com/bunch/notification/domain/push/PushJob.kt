@@ -38,8 +38,8 @@ class PushJob(
     @Column(name = "session_id", nullable = false)
     val sessionId: UUID,
 
-    @Column(name = "bunch_id", nullable = false)
-    val bunchId: Long,
+    @Column(name = "bunch_id")
+    val bunchId: Long?,
 
     @Column(name = "notification_id")
     val notificationId: Long?,

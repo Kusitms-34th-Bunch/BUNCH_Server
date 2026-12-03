@@ -1,5 +1,6 @@
 package com.bunch.admin.service
 
+import com.bunch.bunch.domain.Bunch
 import com.bunch.bunch.domain.BunchReportPolicy
 import com.bunch.bunch.domain.BunchReportReason
 import com.bunch.bunch.domain.BunchRepository
@@ -16,6 +17,7 @@ import com.bunch.report.domain.ReportQueryRepository
 import com.bunch.report.domain.ReportStatus
 import com.bunch.report.domain.SuspensionPeriod
 import com.bunch.report.dto.ReportTargetKey
+import com.bunch.report.service.SuspensionPushWriter
 import com.bunch.social.domain.SocialCommentRepository
 import com.bunch.social.service.SocialCommentService
 import jakarta.persistence.EntityManager
@@ -42,6 +44,7 @@ class AdminReportActionService(
     private val bundles: BundleRepository,
     private val bundleService: BundleService,
     private val bunches: BunchRepository,
+    private val suspensionPushes: SuspensionPushWriter,
     private val entityManager: EntityManager,
     private val clock: Clock
 ) {
@@ -140,16 +143,24 @@ class AdminReportActionService(
     ) {
         if (target.kind == COMMENT) {
             val writer = requireNotNull(target.memberId)
-            memberSuspensions.suspend(writer, period, now, reason, memo, adminId)
+            val suspensionId = memberSuspensions.suspend(writer, period, now, reason, memo, adminId)
             moderation.closeMemberScopeReports(writer, now)
             target.setHidden(true)
+            suspensionPushes.enqueueMemberSuspended(suspensionId, writer, period.endsAt(now), now)
             return
         }
         val bunchId = requireNotNull(target.bunchId)
         val counted = accumulation.countedBundles(bunchId, now)
-        suspensions.suspend(bunchId, period, now, reason, memo, adminId, counted)
+        val suspensionId = suspensions.suspend(bunchId, period, now, reason, memo, adminId, counted)
         moderation.closeBunchScopeReports(bunchId, now)
         if (target.kind == BUNDLE) target.delete()
+        suspensionPushes.enqueueBunchSuspended(
+            suspensionId,
+            bunchId,
+            requireNotNull(target.bunchName),
+            period.endsAt(now),
+            now
+        )
     }
 
     // A bunch or member that is suspended already, for good too, is not suspended again: to change the period the
@@ -220,6 +231,7 @@ class AdminReportActionService(
             id = locked.id,
             memberId = locked.authorMemberId,
             bunchId = null,
+            bunchName = null,
             hidden = locked.hiddenAt != null,
             close = { status, now -> moderation.closeContentReports(COMMENT, locked.id, status, now) },
             mostReported = { moderation.findMostReportedReason(COMMENT, locked.id) },
@@ -229,7 +241,7 @@ class AdminReportActionService(
     }
 
     private fun lockedBundle(bundleId: Long): Target {
-        val bundle = lockBundle(bundleId)
+        val (bunch, bundle) = lockBundle(bundleId)
 
         return Target(
             kind = BUNDLE,
@@ -237,6 +249,7 @@ class AdminReportActionService(
             // A bundle is of its bunch, not of one member (9.3.14).
             memberId = null,
             bunchId = bundle.bunchId,
+            bunchName = bunch.name,
             hidden = bundle.hiddenAt != null,
             close = { status, now -> moderation.closeContentReports(BUNDLE, bundle.id, status, now) },
             mostReported = { moderation.findMostReportedReason(BUNDLE, bundle.id) },
@@ -247,13 +260,14 @@ class AdminReportActionService(
 
     // A bunch that is deleted cannot be suspended (9.3.20).
     private fun lockedBunch(bunchId: Long): Target {
-        bunches.findLocked(bunchId) ?: fail(ErrorCode.REPORT_STATE_CONFLICT)
+        val bunch = bunches.findLocked(bunchId) ?: fail(ErrorCode.REPORT_STATE_CONFLICT)
 
         return Target(
             kind = BUNCH,
             id = bunchId,
             memberId = null,
             bunchId = bunchId,
+            bunchName = bunch.name,
             hidden = false,
             close = { status, now -> moderation.closeProfileReports(bunchId, status, now) },
             mostReported = { moderation.findMostReportedProfileReason(bunchId) },
@@ -262,12 +276,12 @@ class AdminReportActionService(
         )
     }
 
-    private fun lockBundle(bundleId: Long): Bundle {
+    private fun lockBundle(bundleId: Long): Pair<Bunch, Bundle> {
         val bunchId = bundles.findBunchId(bundleId) ?: fail(ErrorCode.REPORT_STATE_CONFLICT)
-        bunches.findLocked(bunchId) ?: fail(ErrorCode.REPORT_STATE_CONFLICT)
+        val bunch = bunches.findLocked(bunchId) ?: fail(ErrorCode.REPORT_STATE_CONFLICT)
         val bundle = bundles.findLocked(bundleId) ?: fail(ErrorCode.REPORT_STATE_CONFLICT)
         entityManager.refresh(bundle)
-        return bundle
+        return bunch to bundle
     }
 
     private fun fail(code: ErrorCode): Nothing = throw BusinessException(code)
@@ -278,6 +292,7 @@ class AdminReportActionService(
         val memberId: Long?,
         // The bunch a suspension is of: the bunch of a bundle, or the bunch itself.
         val bunchId: Long?,
+        val bunchName: String?,
         val hidden: Boolean,
         val close: (ReportStatus, Instant) -> BunchReportReason?,
         val mostReported: () -> BunchReportReason?,

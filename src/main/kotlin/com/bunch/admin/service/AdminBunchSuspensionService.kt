@@ -6,6 +6,7 @@ import com.bunch.global.exception.ErrorCode
 import com.bunch.report.domain.BunchSuspensionRepository
 import com.bunch.report.domain.ModerationActionType
 import com.bunch.report.domain.ModerationRepository
+import com.bunch.report.service.SuspensionPushWriter
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -17,6 +18,7 @@ class AdminBunchSuspensionService(
     private val suspensions: BunchSuspensionRepository,
     private val moderation: ModerationRepository,
     private val bunches: BunchRepository,
+    private val suspensionPushes: SuspensionPushWriter,
     private val clock: Clock
 ) {
     /**
@@ -28,10 +30,11 @@ class AdminBunchSuspensionService(
         adminId: Long,
         bunchId: Long
     ) {
-        bunches.findLocked(bunchId) ?: throw BusinessException(ErrorCode.RESOURCE_NOT_FOUND)
+        val bunch = bunches.findLocked(bunchId) ?: throw BusinessException(ErrorCode.RESOURCE_NOT_FOUND)
 
         val now = clock.instant().truncatedTo(ChronoUnit.MICROS)
-        if (!suspensions.release(bunchId, now, adminId)) throw BusinessException(ErrorCode.REPORT_STATE_CONFLICT)
+        val suspensionId = suspensions.release(bunchId, now, adminId)
+            ?: throw BusinessException(ErrorCode.REPORT_STATE_CONFLICT)
         moderation.record(
             ModerationActionType.SUSPEND_RELEASE,
             "BUNCH",
@@ -42,5 +45,6 @@ class AdminBunchSuspensionService(
             adminId = adminId,
             createdAt = now
         )
+        suspensionPushes.enqueueBunchReleased(suspensionId, bunch.id, bunch.name, now)
     }
 }
