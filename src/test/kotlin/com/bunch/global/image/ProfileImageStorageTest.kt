@@ -12,7 +12,6 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets.ISO_8859_1
 import javax.imageio.ImageIO
-import javax.imageio.stream.MemoryCacheImageInputStream
 
 class ProfileImageStorageTest {
     private lateinit var stub: R2TestServer
@@ -28,7 +27,7 @@ class ProfileImageStorageTest {
     fun teardown() { stub.close() }
 
     @Test
-    fun `reencoding removes EXIF orientation and JPEG comments`() {
+    fun `reencoding removes EXIF orientation and JPEG comments and stores webp`() {
         val exif = byteArrayOf(
             0x45, 0x78, 0x69, 0x66, 0, 0, 0x49, 0x49, 0x2a, 0, 8, 0, 0, 0,
             1, 0, 0x12, 1, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0
@@ -38,23 +37,21 @@ class ProfileImageStorageTest {
         val metadataImage = original.copyOfRange(0, 2) + segment(0xe1, exif) +
             segment(0xfe, comment) + original.copyOfRange(2, original.size)
 
-        storage.upload(file(metadataImage))
+        val stored = storage.upload(file(metadataImage))
 
-        val sanitized = stub.requests.single { it.method == "PUT" }.body
-        assertFalse(String(sanitized, ISO_8859_1).contains("Exif"))
-        assertFalse(String(sanitized, ISO_8859_1).contains("private-test-comment"))
-        MemoryCacheImageInputStream(ByteArrayInputStream(sanitized)).use { input ->
-            val reader = ImageIO.getImageReaders(input).next()
-            try {
-                reader.input = input
-                val metadata = reader.getImageMetadata(0).getAsTree("javax_imageio_jpeg_image_1.0")
-                fun hasPrivateMetadata(node: org.w3c.dom.Node): Boolean =
-                    node.nodeName in setOf("unknown", "com") ||
-                        (0 until node.childNodes.length).any { hasPrivateMetadata(node.childNodes.item(it)) }
-                assertFalse(hasPrivateMetadata(metadata))
-                assertEquals(64, reader.read(0).width)
-            } finally { reader.dispose() }
-        }
+        assertTrue(stored.objectKey.matches(Regex("profiles/[0-9a-f-]+/profile[.]webp")))
+        val put = stub.requests.single { it.method == "PUT" }
+        assertEquals("image/webp", put.contentType)
+        val sanitized = put.body
+        assertTrue(WebpEncoder.isWebp(sanitized))
+        val ascii = String(sanitized, ISO_8859_1)
+        assertFalse(ascii.contains("Exif"))
+        assertFalse(ascii.contains("EXIF"))
+        assertFalse(ascii.contains("XMP "))
+        assertFalse(ascii.contains("private-test-comment"))
+        val decoded = requireNotNull(ImageIO.read(ByteArrayInputStream(sanitized)))
+        assertEquals(64, decoded.width)
+        assertEquals(64, decoded.height)
     }
 
     @Test

@@ -35,24 +35,31 @@ class PhotoThumbnailTest {
 
         (1..8).forEach { orientation ->
             val input = withExifOrientation(jpeg(source), orientation, littleEndian = orientation % 2 == 1)
-            val output = decoded(PhotoThumbnail.create(input))
+            val pair = PhotoThumbnail.createPair(input)
+            val original = decoded(pair.original)
+            val thumbnail = decoded(pair.thumbnail)
+            val expectedWidth = if (orientation >= 5) 40 else 80
+            val expectedHeight = if (orientation >= 5) 80 else 40
 
-            assertEquals(if (orientation >= 5) 40 else 80, output.width, "orientation=$orientation width")
-            assertEquals(if (orientation >= 5) 80 else 40, output.height, "orientation=$orientation height")
+            assertEquals(expectedWidth, original.width, "orientation=$orientation original width")
+            assertEquals(expectedHeight, original.height, "orientation=$orientation original height")
+            assertEquals(expectedWidth, thumbnail.width, "orientation=$orientation thumbnail width")
+            assertEquals(expectedHeight, thumbnail.height, "orientation=$orientation thumbnail height")
             listOf(
-                output.width / 4 to output.height / 4,
-                output.width * 3 / 4 to output.height / 4,
-                output.width / 4 to output.height * 3 / 4,
-                output.width * 3 / 4 to output.height * 3 / 4
+                thumbnail.width / 4 to thumbnail.height / 4,
+                thumbnail.width * 3 / 4 to thumbnail.height / 4,
+                thumbnail.width / 4 to thumbnail.height * 3 / 4,
+                thumbnail.width * 3 / 4 to thumbnail.height * 3 / 4
             ).zip(expected[orientation - 1]).forEach { (point, color) ->
-                assertColorNear(output.getRGB(point.first, point.second), color, orientation)
+                assertColorNear(original.getRGB(point.first, point.second), color, orientation)
+                assertColorNear(thumbnail.getRGB(point.first, point.second), color, orientation)
             }
         }
     }
 
     @Test
     fun `defaults to orientation one when EXIF is absent`() {
-        val output = decoded(PhotoThumbnail.create(jpeg(quadrantImage())))
+        val output = decoded(PhotoThumbnail.createPair(jpeg(quadrantImage())).thumbnail)
 
         assertColorNear(output.getRGB(10, 10), RED, 1)
         assertColorNear(output.getRGB(70, 10), GREEN, 1)
@@ -66,7 +73,7 @@ class PhotoThumbnailTest {
             jpeg(quadrantImage()),
             exifOrientationPayload(6, littleEndian = true)
         )
-        val output = decoded(PhotoThumbnail.create(input))
+        val output = decoded(PhotoThumbnail.createPair(input).thumbnail)
 
         assertColorNear(output.getRGB(10, 10), BLUE, 6)
         assertColorNear(output.getRGB(30, 10), RED, 6)
@@ -100,12 +107,15 @@ class PhotoThumbnailTest {
                 graphics.dispose()
             }
         }
-        val output = decoded(PhotoThumbnail.create(jpeg(source)))
+        val pair = PhotoThumbnail.createPair(jpeg(source))
+        val original = decoded(pair.original)
+        val thumbnail = decoded(pair.thumbnail)
 
-        assertEquals(1080 to 540, output.width to output.height)
-        assertColorNear(output.getRGB(50, 270), RED, 1)
-        assertColorNear(output.getRGB(540, 270), GREEN, 1)
-        assertColorNear(output.getRGB(1030, 270), BLUE, 1)
+        assertEquals(2400 to 1200, original.width to original.height)
+        assertEquals(1080 to 540, thumbnail.width to thumbnail.height)
+        assertColorNear(thumbnail.getRGB(50, 270), RED, 1)
+        assertColorNear(thumbnail.getRGB(540, 270), GREEN, 1)
+        assertColorNear(thumbnail.getRGB(1030, 270), BLUE, 1)
     }
 
     @Test
@@ -113,9 +123,9 @@ class PhotoThumbnailTest {
         val exact = paddedTo(jpeg(image(1, 1)), MAX_INPUT_BYTES)
 
         assertEquals(MAX_INPUT_BYTES, exact.size)
-        assertEquals(1 to 1, dimensions(PhotoThumbnail.create(exact)))
+        assertEquals(1 to 1, dimensions(PhotoThumbnail.createPair(exact).thumbnail))
         assertThrows(IllegalArgumentException::class.java) {
-            PhotoThumbnail.create(ByteArray(MAX_INPUT_BYTES + 1))
+            PhotoThumbnail.createPair(ByteArray(MAX_INPUT_BYTES + 1))
         }
     }
 
@@ -124,7 +134,7 @@ class PhotoThumbnailTest {
         val oversizedHeader = patchDimensions(jpeg(image(8, 8)), 4097, 4097)
 
         assertThrows(IllegalArgumentException::class.java) {
-            PhotoThumbnail.create(oversizedHeader)
+            PhotoThumbnail.createPair(oversizedHeader)
         }
     }
 
@@ -141,7 +151,7 @@ class PhotoThumbnailTest {
             byteArrayOf(0, 1, 2, 3)
         ).forEach { corrupt ->
             assertThrows(IllegalArgumentException::class.java) {
-                PhotoThumbnail.create(corrupt)
+                PhotoThumbnail.createPair(corrupt)
             }
         }
     }
@@ -152,7 +162,7 @@ class PhotoThumbnailTest {
         val truncated = truncateScan(valid, 0.70)
 
         assertThrows(IllegalArgumentException::class.java) {
-            PhotoThumbnail.create(truncated)
+            PhotoThumbnail.createPair(truncated)
         }
     }
 
@@ -162,8 +172,41 @@ class PhotoThumbnailTest {
         val malformed = withExifPayload(source, "Exif\u0000\u0000broken".toByteArray())
         val invalidOrientation = withExifOrientation(source, 9, littleEndian = true)
 
-        assertThrows(IllegalArgumentException::class.java) { PhotoThumbnail.create(malformed) }
-        assertThrows(IllegalArgumentException::class.java) { PhotoThumbnail.create(invalidOrientation) }
+        assertThrows(IllegalArgumentException::class.java) { PhotoThumbnail.createPair(malformed) }
+        assertThrows(IllegalArgumentException::class.java) { PhotoThumbnail.createPair(invalidOrientation) }
+    }
+
+    @Test
+    fun `createPair encodes oriented full-size original and 1080px-fit thumbnail as metadata-free WebP`() {
+        val source = image(2400, 1200).apply {
+            createGraphics().also { graphics ->
+                graphics.color = Color(RED)
+                graphics.fillRect(0, 0, 600, height)
+                graphics.color = Color(GREEN)
+                graphics.fillRect(600, 0, 1200, height)
+                graphics.color = Color(BLUE)
+                graphics.fillRect(1800, 0, 600, height)
+                graphics.dispose()
+            }
+        }
+        val input = withExifOrientation(jpeg(source), orientation = 6, littleEndian = true)
+        val pair = PhotoThumbnail.createPair(input)
+
+        assertTrue(WebpEncoder.isWebp(pair.original))
+        assertTrue(WebpEncoder.isWebp(pair.thumbnail))
+        assertTrue(!String(pair.original, Charsets.ISO_8859_1).contains("Exif"))
+        assertTrue(!String(pair.thumbnail, Charsets.ISO_8859_1).contains("Exif"))
+
+        val originalDecoded = decoded(pair.original)
+        val thumbnailDecoded = decoded(pair.thumbnail)
+        assertEquals(1200 to 2400, originalDecoded.width to originalDecoded.height)
+        assertEquals(540 to 1080, thumbnailDecoded.width to thumbnailDecoded.height)
+        assertColorNear(originalDecoded.getRGB(600, 100), RED, 6)
+        assertColorNear(originalDecoded.getRGB(600, 1200), GREEN, 6)
+        assertColorNear(originalDecoded.getRGB(600, 2300), BLUE, 6)
+        assertColorNear(thumbnailDecoded.getRGB(270, 50), RED, 6)
+        assertColorNear(thumbnailDecoded.getRGB(270, 540), GREEN, 6)
+        assertColorNear(thumbnailDecoded.getRGB(270, 1030), BLUE, 6)
     }
 
     @Test
@@ -230,8 +273,10 @@ class PhotoThumbnailTest {
         }
     }
 
-    private fun decoded(bytes: ByteArray): BufferedImage =
-        ImageIO.read(ByteArrayInputStream(bytes)) ?: error("thumbnail is not a decodable JPEG")
+    private fun decoded(bytes: ByteArray): BufferedImage {
+        assertTrue(WebpEncoder.isWebp(bytes), "output is not a valid WebP container")
+        return ImageIO.read(ByteArrayInputStream(bytes)) ?: error("thumbnail is not a decodable WebP")
+    }
 
     private fun dimensions(bytes: ByteArray): Pair<Int, Int> {
         val image = decoded(bytes)
@@ -239,7 +284,7 @@ class PhotoThumbnailTest {
     }
 
     private fun thumbnailDimensions(source: BufferedImage): Pair<Int, Int> =
-        dimensions(PhotoThumbnail.create(jpeg(source)))
+        dimensions(PhotoThumbnail.createPair(jpeg(source)).thumbnail)
 
     private fun jpeg(image: BufferedImage): ByteArray {
         val writer = ImageIO.getImageWritersByFormatName("jpeg").next()

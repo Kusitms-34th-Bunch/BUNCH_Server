@@ -24,7 +24,7 @@ class SpotImageStorageTest {
         (1..8).forEach { orientation ->
             val source = oriented(jpeg, orientation)
             // The thumbnail of a photo turns the same file; at this size it does not resize it.
-            val expected = decoded(PhotoThumbnail.create(source))
+            val expected = decoded(PhotoThumbnail.createPair(source).thumbnail)
             val stored = decoded(stored(source))
 
             assertThat(stored.width to stored.height).isEqualTo(expected.width to expected.height)
@@ -39,13 +39,12 @@ class SpotImageStorageTest {
     }
 
     @Test
-    fun `a png is stored whole as a jpeg and what is transparent becomes white`() {
+    fun `a png is stored whole as webp and what is transparent becomes white`() {
         val image = BufferedImage(30, 50, BufferedImage.TYPE_INT_ARGB)
 
         val result = stored(encoded(image, "png"))
 
-        assertThat(result[0]).isEqualTo(0xff.toByte())
-        assertThat(result[1]).isEqualTo(0xd8.toByte())
+        assertThat(WebpEncoder.isWebp(result)).isTrue()
         val stored = decoded(result)
         assertThat(stored.width to stored.height).isEqualTo(30 to 50)
         assertThat(near(Color(stored.getRGB(15, 25)), Color.WHITE)).isTrue()
@@ -70,7 +69,7 @@ class SpotImageStorageTest {
         val result = storage.upload(file(bytes))
         val put = Mockito.mockingDetails(objects).invocations.single { it.method.name == "put" }
         assertThat(put.arguments[0]).isEqualTo(result.objectKey)
-        assertThat(result.objectKey).matches("spots/[0-9a-f-]+/photo[.]jpg")
+        assertThat(result.objectKey).matches("spots/[0-9a-f-]+/photo[.]webp")
         ImageObjectKeys.requireImage(result.objectKey)
         return put.arguments[1] as ByteArray
     }

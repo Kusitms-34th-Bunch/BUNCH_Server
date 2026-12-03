@@ -53,16 +53,16 @@ class PhotoImageStorage(
     }
 
     fun upload(image: PhotoImage): StoredImage {
-        // Validate/decode before any remote write; the original is never re-encoded.
-        val thumbnail = try {
-            PhotoThumbnail.create(image.bytes)
+        // Validate/decode once before any remote write; both original and thumbnail are stored as WebP.
+        val pair = try {
+            PhotoThumbnail.createPair(image.bytes)
         } catch (_: Exception) {
             reject(PhotoImageRejection.UNSUPPORTED_FORMAT)
         }
-        val key = "photos/${UUID.randomUUID()}/original.jpg"
+        val key = "photos/${UUID.randomUUID()}/original.webp"
         try {
-            objects.put(key, image.bytes)
-            objects.put(ImageObjectKeys.thumbnail(key), thumbnail)
+            objects.put(key, pair.original)
+            objects.put(ImageObjectKeys.thumbnail(key), pair.thumbnail)
             return StoredImage(key)
         } catch (_: Exception) {
             // PUT may have succeeded before its response was lost. Attempt both objects independently.

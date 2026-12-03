@@ -39,11 +39,12 @@ class BunchImageIntegrationTest : BunchIntegrationSupport() {
     private lateinit var server: R2TestServer
     private lateinit var imageBunches: BunchService
     private val uploaded: List<String>
-        get() = server.requests.filter { it.method == "PUT" && it.path.endsWith("/profile.jpg") }
+        get() = server.requests.filter { it.method == "PUT" && it.path.endsWith("/profile.webp") }
             .map(::objectKey)
     private val deleted: List<String>
-        get() = server.requests.filter { it.method == "DELETE" && it.path.endsWith("/profile.jpg") }
-            .map(::objectKey)
+        get() = server.requests.filter {
+            it.method == "DELETE" && (it.path.endsWith("/profile.webp") || it.path.endsWith("/profile.jpg"))
+        }.map(::objectKey)
 
     @BeforeEach
     fun startImageStub() {
