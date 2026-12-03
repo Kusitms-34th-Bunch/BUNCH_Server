@@ -1,6 +1,7 @@
 package com.bunch.report.domain
 
 import com.bunch.bunch.domain.BunchReportReason
+import com.bunch.report.dto.ExpiredBunchSuspension
 import com.bunch.report.dto.SuspensionRow
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
@@ -38,7 +39,7 @@ class BunchSuspensionRepository(
         memo: String?,
         adminId: Long,
         countedBundles: Int
-    ) {
+    ): Long {
         val parameters = MapSqlParameterSource("bunchId", bunchId)
             .addValue("period", period.name)
             .addValue("startedAt", Timestamp.from(startedAt))
@@ -48,27 +49,65 @@ class BunchSuspensionRepository(
             .addValue("adminId", adminId)
             .addValue("countedBundles", countedBundles)
         jdbc.update(
-            "UPDATE bunch_suspensions SET released_at = :startedAt WHERE bunch_id = :bunchId AND released_at IS NULL",
+            "UPDATE bunch_suspensions SET released_at = :startedAt, " +
+                "release_notified_at = COALESCE(release_notified_at, :startedAt) " +
+                "WHERE bunch_id = :bunchId AND released_at IS NULL",
             parameters
         )
-        jdbc.update(
+        return jdbc.queryForObject(
             """INSERT INTO bunch_suspensions
                     (bunch_id, period, started_at, ends_at, reason, memo, admin_id, counted_bundles)
-                VALUES (:bunchId, :period, :startedAt, :endsAt, :reason, :memo, :adminId, :countedBundles)""",
-            parameters
-        )
+                VALUES (:bunchId, :period, :startedAt, :endsAt, :reason, :memo, :adminId, :countedBundles)
+                RETURNING id""",
+            parameters,
+            Long::class.java
+        )!!
     }
 
-    /** Releases the suspension a bunch is under at [now]. Returns false when there is none. */
+    /** Releases the suspension a bunch is under at [now]. Returns the suspension ID, or null when there is none. */
     fun release(
         bunchId: Long,
         now: Instant,
         adminId: Long
-    ): Boolean = jdbc.update(
-        """UPDATE bunch_suspensions SET released_at = :now, released_by = :adminId
-            WHERE bunch_id = :bunchId AND released_at IS NULL AND (ends_at IS NULL OR ends_at > :now)""",
+    ): Long? = jdbc.query(
+        """UPDATE bunch_suspensions
+            SET released_at = :now,
+                released_by = :adminId,
+                release_notified_at = :now
+            WHERE bunch_id = :bunchId
+              AND released_at IS NULL
+              AND release_notified_at IS NULL
+              AND (ends_at IS NULL OR ends_at > :now)
+            RETURNING id""",
         MapSqlParameterSource("bunchId", bunchId)
             .addValue("now", Timestamp.from(now))
             .addValue("adminId", adminId)
-    ) == 1
+    ) { row, _ -> row.getLong("id") }.singleOrNull()
+
+    /** Atomically claims expired suspensions that have not had a release push enqueued yet. */
+    fun claimExpiredForReleasePush(
+        now: Instant,
+        limit: Int
+    ): List<ExpiredBunchSuspension> = jdbc.query(
+        """UPDATE bunch_suspensions
+            SET release_notified_at = :now
+            WHERE id IN (
+                SELECT id
+                FROM bunch_suspensions
+                WHERE released_at IS NULL
+                  AND ends_at IS NOT NULL
+                  AND ends_at <= :now
+                  AND release_notified_at IS NULL
+                ORDER BY ends_at ASC, id ASC
+                LIMIT :limit
+                FOR UPDATE SKIP LOCKED
+            )
+            RETURNING id, bunch_id""",
+        MapSqlParameterSource("now", Timestamp.from(now)).addValue("limit", limit)
+    ) { row, _ ->
+        ExpiredBunchSuspension(
+            id = row.getLong("id"),
+            bunchId = row.getLong("bunch_id")
+        )
+    }
 }

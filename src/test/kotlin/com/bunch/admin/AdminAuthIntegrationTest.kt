@@ -3,7 +3,9 @@ package com.bunch.admin
 import com.bunch.admin.domain.AdminAccount
 import com.bunch.admin.domain.AdminAccountRepository
 import com.bunch.admin.service.AdminAccountBootstrap
+import com.bunch.global.config.AdminSecurityConfig
 import com.bunch.global.exception.ErrorCode
+import com.bunch.global.redis.AdminSessionRedisRepository
 import com.bunch.global.security.AdminTokens
 import com.bunch.global.security.TokenProvider
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -22,6 +24,7 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
@@ -191,6 +194,51 @@ class AdminAuthIntegrationTest @Autowired constructor(
 
         assertThat(accounts.findByUsername(name)!!.passwordHash).isEqualTo(hash)
         login(name).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `admin CORS allows configured origin without credentials and rejects disallowed origins`() {
+        val allowedOrigin = "http://localhost:5173"
+        val disallowedOrigin = "https://evil.example.com"
+        val token = login(account()).token()
+
+        mvc.perform(
+            options("/api/v1/admin/me")
+                .header(HttpHeaders.ORIGIN, allowedOrigin)
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET")
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "Authorization, Content-Type")
+        )
+            .andExpect(status().isOk)
+            .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, allowedOrigin))
+            .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS))
+
+        mvc.perform(
+            get("/api/v1/admin/me")
+                .header(HttpHeaders.ORIGIN, allowedOrigin)
+                .bearer(token)
+        )
+            .andExpect(status().isOk)
+            .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, allowedOrigin))
+            .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS))
+
+        mvc.perform(
+            options("/api/v1/admin/me")
+                .header(HttpHeaders.ORIGIN, disallowedOrigin)
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET")
+        )
+            .andExpect(status().isForbidden)
+            .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN))
+
+        mvc.perform(
+            options("/api/v1/members/me")
+                .header(HttpHeaders.ORIGIN, allowedOrigin)
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET")
+        )
+            .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN))
+
+        assertThat(
+            AdminSecurityConfig.parseAllowedOrigins("https://admin.bunch.kr/, http://localhost:5173/ , ")
+        ).containsExactly("https://admin.bunch.kr", "http://localhost:5173")
     }
 
     private fun account(): String {

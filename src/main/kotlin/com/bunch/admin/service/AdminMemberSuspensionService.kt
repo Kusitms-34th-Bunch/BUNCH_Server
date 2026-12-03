@@ -5,6 +5,7 @@ import com.bunch.global.exception.ErrorCode
 import com.bunch.report.domain.MemberSuspensionRepository
 import com.bunch.report.domain.ModerationActionType
 import com.bunch.report.domain.ModerationRepository
+import com.bunch.report.service.SuspensionPushWriter
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -15,6 +16,7 @@ import java.time.temporal.ChronoUnit
 class AdminMemberSuspensionService(
     private val suspensions: MemberSuspensionRepository,
     private val moderation: ModerationRepository,
+    private val suspensionPushes: SuspensionPushWriter,
     private val clock: Clock
 ) {
     @Transactional
@@ -25,7 +27,8 @@ class AdminMemberSuspensionService(
         if (!suspensions.exists(memberId)) throw BusinessException(ErrorCode.RESOURCE_NOT_FOUND)
 
         val now = clock.instant().truncatedTo(ChronoUnit.MICROS)
-        if (!suspensions.release(memberId, now, adminId)) throw BusinessException(ErrorCode.REPORT_STATE_CONFLICT)
+        val suspensionId = suspensions.release(memberId, now, adminId)
+            ?: throw BusinessException(ErrorCode.REPORT_STATE_CONFLICT)
         moderation.record(
             ModerationActionType.SUSPEND_RELEASE,
             "MEMBER",
@@ -36,5 +39,6 @@ class AdminMemberSuspensionService(
             adminId = adminId,
             createdAt = now
         )
+        suspensionPushes.enqueueMemberReleased(suspensionId, memberId, now)
     }
 }

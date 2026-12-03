@@ -7,6 +7,7 @@ import com.bunch.global.security.CustomAccessDeniedHandler
 import com.bunch.global.security.CustomAuthenticationEntryPoint
 import com.fasterxml.jackson.databind.ObjectMapper
 import jakarta.servlet.DispatcherType
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.annotation.Order
@@ -15,6 +16,8 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
+import org.springframework.web.cors.CorsConfiguration
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource
 
 /**
  * The filter chain of BUNCH Admin. It is apart from the chain of the app, so an app token means nothing here and an
@@ -27,7 +30,9 @@ class AdminSecurityConfig(
     private val loggingFilter: MDCLoggingFilter,
     private val entryPoint: CustomAuthenticationEntryPoint,
     private val deniedHandler: CustomAccessDeniedHandler,
-    private val objectMapper: ObjectMapper
+    private val objectMapper: ObjectMapper,
+    @Value("\${admin.cors.allowed-origins:http://localhost:5173}")
+    private val corsAllowedOrigins: String
 ) {
     @Bean
     @Order(1)
@@ -39,7 +44,7 @@ class AdminSecurityConfig(
             .formLogin { it.disable() }
             .httpBasic { it.disable() }
             .logout { it.disable() }
-            .cors { it.disable() }
+            .cors { it.configurationSource(adminCorsConfigurationSource()) }
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .exceptionHandling {
                 it.authenticationEntryPoint(entryPoint)
@@ -54,5 +59,24 @@ class AdminSecurityConfig(
             .addFilterBefore(loggingFilter, AdminAuthenticationFilter::class.java)
 
         return http.build()
+    }
+
+    private fun adminCorsConfigurationSource(): UrlBasedCorsConfigurationSource {
+        val configuration = CorsConfiguration().apply {
+            allowedOrigins = parseAllowedOrigins(corsAllowedOrigins)
+            allowedMethods = listOf("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+            allowedHeaders = listOf("*")
+            allowCredentials = false
+        }
+        return UrlBasedCorsConfigurationSource().apply {
+            registerCorsConfiguration("/api/v1/admin/**", configuration)
+        }
+    }
+
+    companion object {
+        fun parseAllowedOrigins(raw: String): List<String> =
+            raw.split(',')
+                .map { it.trim().trimEnd('/') }
+                .filter(String::isNotEmpty)
     }
 }

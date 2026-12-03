@@ -30,7 +30,14 @@ class PushPayloadFactory(
             }
             "[${bunch.name}] ${notification.title}"
         }
-        return fit(jobId, notification.type, title, notification.body, notification.target, notification.id)
+        return fit(
+            jobId,
+            notification.type,
+            title,
+            notification.body,
+            targetMap(notification.target),
+            notification.id
+        )
     }
 
     fun forDetached(
@@ -39,6 +46,14 @@ class PushPayloadFactory(
         title: String,
         body: String,
         target: NotificationTarget
+    ): PushPayload = forDetached(jobId, type, title, body, targetMap(target))
+
+    fun forDetached(
+        jobId: UUID,
+        type: NotificationType,
+        title: String,
+        body: String,
+        target: Map<String, Any?>
     ): PushPayload = fit(jobId, type, title, body, target)
 
     private fun fit(
@@ -46,7 +61,7 @@ class PushPayloadFactory(
         type: NotificationType,
         title: String,
         body: String,
-        target: NotificationTarget,
+        target: Map<String, Any?>,
         notificationId: Long? = null
     ): PushPayload {
         val initialBody = if (type == NotificationType.SOCIAL_COMMENT_CREATED) {
@@ -75,13 +90,13 @@ class PushPayloadFactory(
         type: NotificationType,
         title: String,
         body: String,
-        target: NotificationTarget,
+        target: Map<String, Any?>,
         notificationId: Long?
     ) = PushPayload(
         aps = PushAps(alert = PushAlert(title = title, body = body)),
         eventId = jobId,
         type = type,
-        target = targetMap(target),
+        target = target,
         notificationId = notificationId
     )
 

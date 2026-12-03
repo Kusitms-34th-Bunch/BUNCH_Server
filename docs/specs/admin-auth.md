@@ -48,7 +48,7 @@
 
 - `/api/v1/admin/**`는 전용 보안 필터 체인이 처리한다. 로그인만 인증 없이 허용한다.
 - 앱 access·refresh·WebSocket 토큰으로는 어드민 API를, 어드민 토큰으로는 앱 API를 쓸 수 없다.
-- CORS는 열지 않는다. 어드민 웹이 브라우저에서 직접 호출하게 되면 허용 출처를 따로 정한다.
+- `/api/v1/admin/**` CORS는 `ADMIN_CORS_ALLOWED_ORIGINS`(쉼표 구분, 경로·끝 슬래시 제외, 기본 `http://localhost:5173`, 운영 `https://admin.bunch.kr`)에 등록된 Origin만 허용한다. 쿠키 credential은 허용하지 않으며(`allowCredentials=false`), preflight(`OPTIONS`)와 `Authorization: Bearer` 요청을 지원한다.
 
 ## 로그인 시도 제한
 
