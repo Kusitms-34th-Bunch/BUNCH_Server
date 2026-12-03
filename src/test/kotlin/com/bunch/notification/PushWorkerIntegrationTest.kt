@@ -256,7 +256,7 @@ class PushWorkerIntegrationTest : BunchIntegrationSupport() {
         val job = fixture()
         jdbc.update(
             "UPDATE bunch_memberships SET status = 'LEFT' WHERE bunch_id = ? AND member_id = ?",
-            job.bunchId,
+            requireNotNull(job.bunchId),
             job.recipientMemberId
         )
 
@@ -349,7 +349,7 @@ class PushWorkerIntegrationTest : BunchIntegrationSupport() {
         blocks.saveAndFlush(
             BunchBlock(
                 blockerBunchId = targetBunchId,
-                blockedBunchId = job.bunchId,
+                blockedBunchId = requireNotNull(job.bunchId),
                 createdByMemberId = targetMemberId,
                 createdAt = now
             )
@@ -452,7 +452,7 @@ class PushWorkerIntegrationTest : BunchIntegrationSupport() {
         blocks.saveAndFlush(
             BunchBlock(
                 blockerBunchId = source,
-                blockedBunchId = job.bunchId,
+                blockedBunchId = requireNotNull(job.bunchId),
                 createdByMemberId = sourceOwner,
                 createdAt = now
             )

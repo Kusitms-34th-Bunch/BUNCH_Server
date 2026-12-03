@@ -40,7 +40,11 @@ class PushPreferenceRulesTest {
         assertThat(PushCategory.ALWAYS).containsExactlyInAnyOrder(
             NotificationType.MEMBER_REMOVED,
             NotificationType.BUNCH_DELETED,
-            NotificationType.BUNCH_VISIBILITY_CHANGED
+            NotificationType.BUNCH_VISIBILITY_CHANGED,
+            NotificationType.BUNCH_SUSPENDED,
+            NotificationType.BUNCH_SUSPENSION_RELEASED,
+            NotificationType.MEMBER_SUSPENDED,
+            NotificationType.MEMBER_SUSPENSION_RELEASED
         )
     }
 
