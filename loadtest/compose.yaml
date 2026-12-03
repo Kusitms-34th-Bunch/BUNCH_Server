@@ -1,0 +1,28 @@
+name: bunch-loadtest
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: bunch_loadtest
+      POSTGRES_USER: bunch_loadtest
+      POSTGRES_PASSWORD: bunch_loadtest_local
+    ports:
+      - "127.0.0.1:55489:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bunch_loadtest -d bunch_loadtest"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  redis:
+    image: redis:7
+    ports:
+      - "127.0.0.1:56389:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+volumes:
+  pgdata:
