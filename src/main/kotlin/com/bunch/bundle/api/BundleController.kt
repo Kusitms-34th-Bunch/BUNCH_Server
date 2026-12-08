@@ -1,26 +1,37 @@
 package com.bunch.bundle.api
 
-import com.bunch.bundle.domain.BundleStatus
-import com.bunch.bundle.api.dto.*
-import com.bunch.bundle.application.BundleLocationService
-import com.bunch.bundle.application.BundlePhotoPickService
+import com.bunch.bundle.api.dto.BundleDateRequest
+import com.bunch.bundle.api.dto.BundleTextRequest
+import com.bunch.bundle.api.dto.BundleTitleCrdtRequest
+import com.bunch.bundle.api.dto.BundleVisibilityRequest
+import com.bunch.bundle.api.dto.CreateBundleRequest
+import com.bunch.bundle.api.dto.EditPublishedBundleRequest
+import com.bunch.bundle.api.dto.PublishBundleRequest
+import com.bunch.bundle.api.support.BundleControllerSupport.actor
+import com.bunch.bundle.api.support.BundleControllerSupport.correlation
+import com.bunch.bundle.api.support.BundleControllerSupport.userId
 import com.bunch.bundle.application.BundlePresenceService
 import com.bunch.bundle.application.BundleService
+import com.bunch.bundle.domain.BundleStatus
 import com.bunch.global.common.ApiResponse
-import com.bunch.global.exception.BusinessException
-import com.bunch.global.exception.ErrorCode
-import com.bunch.global.security.JwtSessionDetails
 import org.springframework.security.core.Authentication
-import org.springframework.web.bind.annotation.*
+import org.springframework.web.bind.annotation.DeleteMapping
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
-import jakarta.validation.Valid
 
 @RestController
 @RequestMapping("/api/v1/bunches/{bunchId}/bundles")
 class BundleController(
     private val bundles: BundleService,
-    private val locations: BundleLocationService,
-    private val picks: BundlePhotoPickService,
     private val presence: BundlePresenceService
 ) {
     @PostMapping
@@ -44,188 +55,81 @@ class BundleController(
     fun summary(authentication: Authentication, @PathVariable bunchId: Long) =
         ApiResponse.ok(bundles.summary(userId(authentication), bunchId))
 
-    @GetMapping("/{id}")
-    fun get(authentication: Authentication, @PathVariable bunchId: Long, @PathVariable id: Long) =
-        ApiResponse.ok(bundles.get(userId(authentication), bunchId, id))
+    @GetMapping("/{bundleId}")
+    fun get(authentication: Authentication, @PathVariable bunchId: Long, @PathVariable bundleId: Long) =
+        ApiResponse.ok(bundles.get(userId(authentication), bunchId, bundleId))
 
-    @GetMapping("/{id}/presence")
+    @GetMapping("/{bundleId}/presence")
     fun presence(
         authentication: Authentication,
         @PathVariable bunchId: Long,
-        @PathVariable id: Long
-    ) = ApiResponse.ok(presence.get(userId(authentication), bunchId, id))
+        @PathVariable bundleId: Long
+    ) = ApiResponse.ok(presence.get(userId(authentication), bunchId, bundleId))
 
-    @PatchMapping("/{id}/title/crdt")
+    @PatchMapping("/{bundleId}/title/crdt")
     fun mergeTitle(
         authentication: Authentication,
         @PathVariable bunchId: Long,
-        @PathVariable id: Long,
+        @PathVariable bundleId: Long,
         @RequestHeader("X-Request-Id", required = false) requestId: UUID?,
         @RequestBody request: BundleTitleCrdtRequest
     ) = ApiResponse.ok(
-        bundles.mergeTitle(actor(authentication), bunchId, id, request.state, correlation(requestId))
+        bundles.mergeTitle(actor(authentication), bunchId, bundleId, request.state, correlation(requestId))
     )
 
-    @PutMapping("/{id}/title")
+    @PutMapping("/{bundleId}/title")
     fun title(
         authentication: Authentication,
         @PathVariable bunchId: Long,
-        @PathVariable id: Long,
+        @PathVariable bundleId: Long,
         @RequestHeader("X-Request-Id", required = false) requestId: UUID?,
         @RequestBody request: BundleTextRequest
-    ) = ApiResponse.ok(bundles.title(actor(authentication), bunchId, id, request, correlation(requestId)))
+    ) = ApiResponse.ok(bundles.title(actor(authentication), bunchId, bundleId, request, correlation(requestId)))
 
-    @PutMapping("/{id}/visibility")
+    @PutMapping("/{bundleId}/visibility")
     fun visibility(
         authentication: Authentication,
         @PathVariable bunchId: Long,
-        @PathVariable id: Long,
+        @PathVariable bundleId: Long,
         @RequestHeader("X-Request-Id", required = false) requestId: UUID?,
         @RequestBody request: BundleVisibilityRequest
-    ) = ApiResponse.ok(bundles.visibility(actor(authentication), bunchId, id, request, correlation(requestId)))
+    ) = ApiResponse.ok(bundles.visibility(actor(authentication), bunchId, bundleId, request, correlation(requestId)))
 
-    @PutMapping("/{id}/date")
+    @PutMapping("/{bundleId}/date")
     fun date(
         authentication: Authentication,
         @PathVariable bunchId: Long,
-        @PathVariable id: Long,
+        @PathVariable bundleId: Long,
         @RequestHeader("X-Request-Id", required = false) requestId: UUID?,
         @RequestBody request: BundleDateRequest
-    ) = ApiResponse.ok(bundles.date(actor(authentication), bunchId, id, request, correlation(requestId)))
+    ) = ApiResponse.ok(bundles.date(actor(authentication), bunchId, bundleId, request, correlation(requestId)))
 
-    @GetMapping("/{bundleId}/locations")
-    fun getLocations(
-        authentication: Authentication,
-        @PathVariable bunchId: Long,
-        @PathVariable bundleId: Long
-    ) = ApiResponse.ok(locations.get(userId(authentication), bunchId, bundleId))
-
-    @PutMapping("/{bundleId}/locations")
-    fun saveDraftLocations(
-        authentication: Authentication,
-        @PathVariable bunchId: Long,
-        @PathVariable bundleId: Long,
-        @RequestHeader("X-Request-Id", required = false) requestId: UUID?,
-        @RequestBody request: BundleLocationsRequest
-    ) = ApiResponse.ok(
-        locations.saveDraft(actor(authentication), bunchId, bundleId, request, correlation(requestId))
-    )
-
-    @PostMapping("/{bundleId}/locations/intents")
-    fun applyLocationIntent(
-        authentication: Authentication,
-        @PathVariable bunchId: Long,
-        @PathVariable bundleId: Long,
-        @RequestHeader("X-Request-Id", required = false) requestId: UUID?,
-        @Valid
-        @RequestBody request: BundleLocationIntentRequest
-    ) = ApiResponse.ok(
-        locations.applyIntent(actor(authentication), bunchId, bundleId, request, correlation(requestId))
-    )
-
-    @PutMapping("/{id}/comments/me")
-    fun comment(
-        authentication: Authentication,
-        @PathVariable bunchId: Long,
-        @PathVariable id: Long,
-        @RequestHeader("X-Request-Id", required = false) requestId: UUID?,
-        @RequestBody request: BundleTextRequest
-    ) = ApiResponse.ok(bundles.comment(actor(authentication), bunchId, id, request, correlation(requestId)))
-
-    @PostMapping("/{id}/participants")
-    fun addParticipant(
-        authentication: Authentication,
-        @PathVariable bunchId: Long,
-        @PathVariable id: Long,
-        @RequestHeader("X-Request-Id", required = false) requestId: UUID?,
-        @RequestBody request: BundleParticipantRequest
-    ) = ApiResponse.ok(
-        bundles.addParticipant(actor(authentication), bunchId, id, request.memberId, correlation(requestId))
-    )
-
-    @DeleteMapping("/{id}/participants/{memberId}")
-    fun removeParticipant(
-        authentication: Authentication,
-        @PathVariable bunchId: Long,
-        @PathVariable id: Long,
-        @PathVariable memberId: Long,
-        @RequestHeader("X-Request-Id", required = false) requestId: UUID?
-    ) = ApiResponse.ok(bundles.removeParticipant(actor(authentication), bunchId, id, memberId, correlation(requestId)))
-
-    @PostMapping("/{id}/leave")
-    fun leave(
-        authentication: Authentication,
-        @PathVariable bunchId: Long,
-        @PathVariable id: Long,
-        @RequestHeader("X-Request-Id", required = false) requestId: UUID?
-    ) = ApiResponse.ok(bundles.leave(actor(authentication), bunchId, id, correlation(requestId)))
-
-    @PostMapping("/{id}/photos/changes")
-    fun changePhotos(
-        authentication: Authentication,
-        @PathVariable bunchId: Long,
-        @PathVariable id: Long,
-        @RequestHeader("Idempotency-Key") key: UUID,
-        @RequestBody request: BundlePhotoChangesRequest
-    ) = ApiResponse.ok(bundles.changePhotos(actor(authentication), bunchId, id, key, request))
-
-    @PostMapping("/{id}/photos/{photoId}/move")
-    fun move(
-        authentication: Authentication,
-        @PathVariable bunchId: Long,
-        @PathVariable id: Long,
-        @PathVariable photoId: Long,
-        @RequestHeader("X-Request-Id", required = false) requestId: UUID?,
-        @RequestBody request: MoveBundlePhotoRequest
-    ) = ApiResponse.ok(
-        bundles.move(actor(authentication), bunchId, id, photoId, request, correlation(requestId))
-    )
-
-    @PutMapping("/{id}/photos/{photoId}/pick")
-    fun pick(
-        authentication: Authentication,
-        @PathVariable bunchId: Long,
-        @PathVariable id: Long,
-        @PathVariable photoId: Long,
-        @RequestBody request: BundlePhotoPickRequest
-    ) = ApiResponse.ok(picks.save(userId(authentication), bunchId, id, photoId, request))
-
-    @PostMapping("/{id}/publish")
+    @PostMapping("/{bundleId}/publish")
     fun publish(
         authentication: Authentication,
         @PathVariable bunchId: Long,
-        @PathVariable id: Long,
+        @PathVariable bundleId: Long,
         @RequestHeader("Idempotency-Key") key: UUID,
         @RequestBody request: PublishBundleRequest
-    ) = ApiResponse.ok(bundles.publish(actor(authentication), bunchId, id, key, request))
+    ) = ApiResponse.ok(bundles.publish(actor(authentication), bunchId, bundleId, key, request))
 
-    @PutMapping("/{id}/published")
+    @PutMapping("/{bundleId}/published")
     fun editPublished(
         authentication: Authentication,
         @PathVariable bunchId: Long,
-        @PathVariable id: Long,
+        @PathVariable bundleId: Long,
         @RequestHeader("X-Request-Id", required = false) requestId: UUID?,
         @RequestBody request: EditPublishedBundleRequest
-    ) = ApiResponse.ok(bundles.editPublished(actor(authentication), bunchId, id, request, correlation(requestId)))
+    ) = ApiResponse.ok(bundles.editPublished(actor(authentication), bunchId, bundleId, request, correlation(requestId)))
 
-    @DeleteMapping("/{id}")
+    @DeleteMapping("/{bundleId}")
     fun delete(
         authentication: Authentication,
         @PathVariable bunchId: Long,
-        @PathVariable id: Long,
+        @PathVariable bundleId: Long,
         @RequestHeader("X-Request-Id", required = false) requestId: UUID?
     ): ApiResponse<Unit> {
-        bundles.delete(actor(authentication), bunchId, id, correlation(requestId))
+        bundles.delete(actor(authentication), bunchId, bundleId, correlation(requestId))
         return ApiResponse.empty(Unit)
     }
-
-    private fun userId(authentication: Authentication) = authentication.principal.toString().toLong()
-
-    private fun actor(authentication: Authentication): BundleActor {
-        val session = (authentication.details as? JwtSessionDetails)?.sessionId
-            ?: throw BusinessException(ErrorCode.UNAUTHORIZED)
-        return BundleActor(userId(authentication), session)
-    }
-
-    private fun correlation(value: UUID?) = (value ?: UUID.randomUUID()).toString()
 }
