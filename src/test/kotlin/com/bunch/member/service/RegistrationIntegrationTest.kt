@@ -1,5 +1,7 @@
 package com.bunch.member.service
 
+import com.bunch.member.application.RegistrationService
+import com.bunch.member.application.TermsService
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.global.image.ProfileImageStorage
@@ -8,7 +10,7 @@ import com.bunch.global.profanity.NameAvailabilityStatus
 import com.bunch.global.profanity.ProfanityDictionary
 import com.bunch.global.profanity.ProfanityFilter
 import com.bunch.member.domain.*
-import com.bunch.member.dto.*
+import com.bunch.member.api.dto.*
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test

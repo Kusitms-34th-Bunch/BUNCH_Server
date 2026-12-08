@@ -4,9 +4,9 @@ import com.bunch.bunch.domain.BunchActionRequest
 import com.bunch.bunch.domain.BunchActionOperation
 import com.bunch.bunch.domain.BunchMembershipRepository
 import com.bunch.bunch.domain.MembershipRole
-import com.bunch.bunch.dto.ChangeMembershipRoleRequest
-import com.bunch.bunch.dto.OwnerTransferRequest
-import com.bunch.bunch.service.BunchMembershipManagementService
+import com.bunch.bunch.api.dto.ChangeMembershipRoleRequest
+import com.bunch.bunch.api.dto.OwnerTransferRequest
+import com.bunch.bunch.application.BunchMembershipManagementService
 import com.bunch.global.exception.ErrorCode
 import com.bunch.global.redis.RefreshTokenRepository
 import com.bunch.global.security.TokenProvider
@@ -19,7 +19,7 @@ import com.bunch.notification.domain.push.PushDevice
 import com.bunch.notification.domain.push.PushDeviceEnvironment
 import com.bunch.notification.domain.push.PushDeviceRepository
 import com.bunch.notification.domain.push.PushJobRepository
-import com.bunch.notification.service.DeviceTokenCipher
+import com.bunch.notification.infra.DeviceTokenCipher
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach

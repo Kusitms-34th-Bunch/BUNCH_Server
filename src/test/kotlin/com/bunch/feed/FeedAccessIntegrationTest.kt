@@ -2,12 +2,12 @@ package com.bunch.feed
 
 import com.bunch.bunch.BunchIntegrationSupport
 import com.bunch.bunch.domain.BunchReportReason
-import com.bunch.bunch.dto.BunchReportRequest
-import com.bunch.bunch.dto.FollowDecision
-import com.bunch.bunch.service.BunchPublicService
-import com.bunch.bunch.service.BunchSocialService
+import com.bunch.bunch.api.dto.BunchReportRequest
+import com.bunch.bunch.api.dto.FollowDecision
+import com.bunch.bunch.application.BunchPublicService
+import com.bunch.bunch.application.BunchSocialService
 import com.bunch.feed.domain.FeedContentKind
-import com.bunch.feed.service.FeedAccessService
+import com.bunch.feed.application.FeedAccessService
 import com.bunch.global.exception.ErrorCode
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy

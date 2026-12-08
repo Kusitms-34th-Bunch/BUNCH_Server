@@ -14,8 +14,8 @@ import com.bunch.bunch.domain.BunchProfileReportRepository
 import com.bunch.bunch.domain.BunchReportReason
 import com.bunch.bunch.domain.BunchRepository
 import com.bunch.bunch.domain.MembershipStatus
-import com.bunch.bunch.dto.BunchDeletionRequest
-import com.bunch.bunch.service.BunchDeletionService
+import com.bunch.bunch.api.dto.BunchDeletionRequest
+import com.bunch.bunch.application.BunchDeletionService
 import com.bunch.bundle.domain.Bundle
 import com.bunch.bundle.domain.BundleComment
 import com.bunch.bundle.domain.BundleCommentRepository
@@ -25,10 +25,10 @@ import com.bunch.bundle.domain.BundleParticipant
 import com.bunch.bundle.domain.BundleParticipantRepository
 import com.bunch.bundle.domain.BundleRepository
 import com.bunch.bundle.domain.BundleStatus
-import com.bunch.bundle.service.BundleAccessService
-import com.bunch.bundle.dto.BundleActor
-import com.bunch.bundle.service.BundleRealtimeSessionRegistry
-import com.bunch.bundle.service.BundleRealtimeSubscription
+import com.bunch.bundle.application.BundleAccessService
+import com.bunch.bundle.api.dto.BundleActor
+import com.bunch.bundle.infra.websocket.BundleRealtimeSessionRegistry
+import com.bunch.bundle.infra.websocket.BundleRealtimeSubscription
 import com.bunch.bunch.domain.Visibility
 import com.bunch.image.domain.ImageAsset
 import com.bunch.image.domain.ImageAssetRepository

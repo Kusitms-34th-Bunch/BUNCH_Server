@@ -2,17 +2,17 @@ package com.bunch.social
 
 import com.bunch.bunch.BunchIntegrationSupport
 import com.bunch.bunch.domain.BunchReportReason
-import com.bunch.bunch.dto.BunchReportRequest
-import com.bunch.bunch.dto.FollowDecision
-import com.bunch.bunch.service.BunchSocialService
-import com.bunch.feed.service.FeedAccessService
+import com.bunch.bunch.api.dto.BunchReportRequest
+import com.bunch.bunch.api.dto.FollowDecision
+import com.bunch.bunch.application.BunchSocialService
+import com.bunch.feed.application.FeedAccessService
 import com.bunch.global.exception.ErrorCode
 import com.bunch.global.redis.RefreshTokenRepository
 import com.bunch.global.security.TokenProvider
 import com.bunch.notification.domain.NotificationRepository
 import com.bunch.notification.domain.NotificationType
 import com.bunch.social.domain.SocialBundleLikeRepository
-import com.bunch.social.service.SocialLikeService
+import com.bunch.social.application.SocialLikeService
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach

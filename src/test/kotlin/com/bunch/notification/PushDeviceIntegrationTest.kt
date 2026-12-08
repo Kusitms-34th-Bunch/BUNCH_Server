@@ -12,7 +12,7 @@ import com.bunch.notification.domain.push.PushJobStatus
 import com.bunch.notification.domain.push.PushAlert
 import com.bunch.notification.domain.push.PushAps
 import com.bunch.notification.domain.push.PushPayload
-import com.bunch.notification.service.DeviceTokenCipher
+import com.bunch.notification.infra.DeviceTokenCipher
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach

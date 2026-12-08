@@ -6,11 +6,11 @@ import com.bunch.bunch.domain.BunchFollowStatus
 import com.bunch.bunch.domain.BunchRepository
 import com.bunch.bunch.domain.ProfileImageAction
 import com.bunch.bunch.domain.Visibility
-import com.bunch.bunch.dto.BunchProfileRequest
-import com.bunch.bunch.service.BunchHomeService
-import com.bunch.bunch.service.BunchListService
-import com.bunch.bunch.service.BunchProfileService
-import com.bunch.bunch.service.BunchSocialService
+import com.bunch.bunch.api.dto.BunchProfileRequest
+import com.bunch.bunch.application.BunchHomeService
+import com.bunch.bunch.application.BunchListService
+import com.bunch.bunch.application.BunchProfileService
+import com.bunch.bunch.application.BunchSocialService
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.global.image.ProfileImageStorage
@@ -26,8 +26,8 @@ import com.bunch.notification.domain.NotificationType
 import com.bunch.notification.domain.push.PushAuthorizationStatus
 import com.bunch.notification.domain.push.PushDeviceEnvironment
 import com.bunch.notification.domain.NotificationTarget
-import com.bunch.notification.dto.PushDeviceRegistrationRequest
-import com.bunch.notification.service.PushDeviceService
+import com.bunch.notification.api.dto.PushDeviceRegistrationRequest
+import com.bunch.notification.application.PushDeviceService
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach

@@ -11,10 +11,10 @@ import com.bunch.bundle.domain.BundleStatus
 import com.bunch.global.redis.AdminSessionRedisRepository
 import com.bunch.global.security.AdminTokens
 import com.bunch.report.domain.ModerationRepository
-import com.bunch.social.dto.CreateSocialCommentRequest
-import com.bunch.social.dto.SocialContentReportRequest
-import com.bunch.social.service.SocialCommentService
-import com.bunch.social.service.SocialContentReportService
+import com.bunch.social.api.dto.CreateSocialCommentRequest
+import com.bunch.social.api.dto.SocialContentReportRequest
+import com.bunch.social.application.SocialCommentService
+import com.bunch.social.application.SocialContentReportService
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.assertj.core.api.Assertions.assertThat

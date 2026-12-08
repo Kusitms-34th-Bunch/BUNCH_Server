@@ -1,5 +1,6 @@
 package com.bunch.member.service
 
+import com.bunch.member.application.SocialMemberRegistry
 import com.bunch.member.domain.*
 import com.bunch.global.oidc.AuthProvider
 import org.assertj.core.api.Assertions.assertThat
