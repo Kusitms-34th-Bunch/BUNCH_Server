@@ -1,10 +1,7 @@
-package com.bunch.report.dto
+package com.bunch.report.domain
 
 import com.bunch.bunch.domain.BunchReportReason
 import com.bunch.bunch.domain.MembershipRole
-import com.bunch.report.domain.ModerationActionType
-import com.bunch.report.domain.ReportStatus
-import com.bunch.report.domain.SuspensionPeriod
 import java.time.Instant
 
 /** One suspension as it is stored. */

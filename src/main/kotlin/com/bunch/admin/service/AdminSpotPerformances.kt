@@ -3,8 +3,8 @@ package com.bunch.admin.service
 import com.bunch.admin.dto.AdminSpotPerformance
 import com.bunch.feed.domain.SpotPeriod
 import com.bunch.feed.domain.SpotStatus
-import com.bunch.feed.dto.RegisteredSpotRow
-import com.bunch.feed.dto.SpotMetricsRow
+import com.bunch.feed.domain.RegisteredSpotRow
+import com.bunch.feed.domain.SpotMetricsRow
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant

@@ -1,6 +1,5 @@
-package com.bunch.feed.dto
+package com.bunch.feed.domain
 
-import com.bunch.feed.domain.SpotStatus
 import com.bunch.place.domain.PlaceDetails
 import java.time.Instant
 import java.time.LocalDate

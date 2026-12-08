@@ -1,4 +1,4 @@
-package com.bunch.member.dto
+package com.bunch.member.domain
 
 import java.time.Instant
 

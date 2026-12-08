@@ -1,8 +1,6 @@
 package com.bunch.report.domain
 
 import com.bunch.bunch.domain.BunchReportReason
-import com.bunch.report.dto.ReceivedReportCounts
-import com.bunch.report.dto.ReceivedReportRow
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository

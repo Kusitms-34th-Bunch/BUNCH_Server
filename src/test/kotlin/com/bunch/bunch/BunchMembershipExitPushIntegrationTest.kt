@@ -13,9 +13,9 @@ import com.bunch.notification.domain.push.PushDeviceRepository
 import com.bunch.notification.domain.push.PushJob
 import com.bunch.notification.domain.push.PushJobRepository
 import com.bunch.notification.domain.push.PushJobStatus
-import com.bunch.notification.dto.PushAlert
-import com.bunch.notification.dto.PushAps
-import com.bunch.notification.dto.PushPayload
+import com.bunch.notification.domain.push.PushAlert
+import com.bunch.notification.domain.push.PushAps
+import com.bunch.notification.domain.push.PushPayload
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach

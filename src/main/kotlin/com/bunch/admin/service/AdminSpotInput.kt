@@ -3,7 +3,7 @@ package com.bunch.admin.service
 import com.bunch.admin.dto.AdminSpotPlaceRequest
 import com.bunch.admin.dto.AdminSpotRequest
 import com.bunch.feed.domain.SpotSaveMode
-import com.bunch.feed.dto.SpotContent
+import com.bunch.feed.domain.SpotContent
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.place.domain.PlaceDetails

@@ -26,6 +26,13 @@ class TermsService(
 
     fun current() = TermsResponse(TermType.entries.map { TermVersion(it, version(it), it.required) })
 
+    fun current(memberId: Long): TermsResponse {
+        members.findById(memberId)
+            .orElseThrow { BusinessException(ErrorCode.USER_NOT_FOUND) }
+            .requireActive()
+        return current()
+    }
+
     fun version(type: TermType): String = versions.getValue(type).takeIf { it.isNotBlank() }
         ?: throw BusinessException(ErrorCode.TERMS_UNAVAILABLE)
 

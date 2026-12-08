@@ -42,9 +42,9 @@ import com.bunch.notification.domain.push.PushDeviceRepository
 import com.bunch.notification.domain.push.PushJobRepository
 import com.bunch.notification.domain.push.PushJob
 import com.bunch.notification.domain.push.PushJobStatus
-import com.bunch.notification.dto.PushAlert
-import com.bunch.notification.dto.PushAps
-import com.bunch.notification.dto.PushPayload
+import com.bunch.notification.domain.push.PushAlert
+import com.bunch.notification.domain.push.PushAps
+import com.bunch.notification.domain.push.PushPayload
 import com.bunch.photo.domain.DateSource
 import com.bunch.photo.domain.Photo
 import com.bunch.photo.domain.PhotoRepository
@@ -245,7 +245,7 @@ class BunchDeletionIntegrationTest : BunchIntegrationSupport() {
                 dedupeKey = "issue-50-existing-notification",
                 title = "기존 알림",
                 body = "삭제 전에 남아 있던 알림",
-                target = com.bunch.notification.dto.NotificationTarget(
+                target = com.bunch.notification.domain.NotificationTarget(
                     kind = com.bunch.notification.domain.NotificationTargetKind.MEMBERS,
                     bunchId = bunch.id
                 ),

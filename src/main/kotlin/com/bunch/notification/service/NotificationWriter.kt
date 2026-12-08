@@ -15,7 +15,7 @@ import com.bunch.notification.domain.NotificationActivity
 import com.bunch.notification.domain.NotificationRepository
 import com.bunch.notification.domain.NotificationTargetKind
 import com.bunch.notification.domain.NotificationType
-import com.bunch.notification.dto.NotificationTarget
+import com.bunch.notification.domain.NotificationTarget
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional

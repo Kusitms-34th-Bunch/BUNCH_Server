@@ -16,7 +16,7 @@ import com.bunch.notification.dto.NotificationItem
 import com.bunch.notification.dto.NotificationOpen
 import com.bunch.notification.dto.NotificationPage
 import com.bunch.notification.dto.NotificationRead
-import com.bunch.notification.dto.NotificationTarget
+import com.bunch.notification.domain.NotificationTarget
 import com.bunch.notification.dto.NotificationUnread
 import com.bunch.social.domain.SocialComment
 import com.bunch.social.domain.SocialCommentRepository

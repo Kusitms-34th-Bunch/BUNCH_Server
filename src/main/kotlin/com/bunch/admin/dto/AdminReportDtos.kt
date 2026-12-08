@@ -4,9 +4,9 @@ import com.bunch.report.domain.ModerationActionType
 import com.bunch.report.domain.SuspensionPeriod
 import com.bunch.report.domain.ReportStatus
 import com.bunch.report.domain.ReportTargetType
-import com.bunch.report.dto.ModerationEntry
-import com.bunch.report.dto.ReportEntry
-import com.bunch.report.dto.ReportSummary
+import com.bunch.report.domain.ModerationEntry
+import com.bunch.report.domain.ReportEntry
+import com.bunch.report.domain.ReportSummary
 import java.time.Instant
 
 data class AdminReportListResponse(

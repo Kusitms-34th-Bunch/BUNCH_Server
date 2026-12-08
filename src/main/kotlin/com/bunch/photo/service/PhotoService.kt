@@ -11,6 +11,7 @@ import com.bunch.global.exception.ErrorCode
 import com.bunch.global.image.ImageFingerprint
 import com.bunch.global.image.ImageQuality
 import com.bunch.global.image.ImageQualityGrade
+import com.bunch.global.image.ImageUploadLimiter
 import com.bunch.global.image.PhotoImage
 import com.bunch.global.image.PhotoImageStorage
 import com.bunch.global.image.StoredImage
@@ -48,6 +49,7 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
+import org.springframework.web.multipart.MultipartFile
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDate
@@ -136,6 +138,11 @@ class PhotoService(
      * A photo is the same as one of the bunch when the app sent the same original file hash, or, without that hash,
      * when the shrunk file is the same (photo box 3.2.2 rule 5).
      */
+    fun upload(command: PhotoUploadCommand, photo: MultipartFile): PhotoUploadResult =
+        ImageUploadLimiter.withPermit {
+            upload(command, storage.inspect(photo))
+        }
+
     fun upload(command: PhotoUploadCommand, image: PhotoImage): PhotoUploadResult {
         // Photo rejects a time without a date, which would otherwise surface as a server error.
         if (command.capturedTime != null && command.capturedDate == null) fail(ErrorCode.INVALID_INPUT)

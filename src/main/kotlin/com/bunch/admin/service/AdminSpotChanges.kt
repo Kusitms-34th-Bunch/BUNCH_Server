@@ -1,6 +1,6 @@
 package com.bunch.admin.service
 
-import com.bunch.feed.dto.SpotContent
+import com.bunch.feed.domain.SpotContent
 import com.bunch.place.domain.PlaceDetails
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter

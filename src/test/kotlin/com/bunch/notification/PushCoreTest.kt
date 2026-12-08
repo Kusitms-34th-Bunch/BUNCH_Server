@@ -14,8 +14,8 @@ import com.bunch.notification.domain.push.PushDeviceRepository
 import com.bunch.notification.domain.push.PushJob
 import com.bunch.notification.domain.push.PushJobRepository
 import com.bunch.notification.domain.push.PushPreferenceRepository
-import com.bunch.notification.dto.NotificationTarget
-import com.bunch.notification.dto.PushPayload
+import com.bunch.notification.domain.NotificationTarget
+import com.bunch.notification.domain.push.PushPayload
 import com.bunch.notification.service.DeviceTokenCipher
 import com.bunch.notification.service.PushJobWriter
 import com.bunch.notification.service.PushPayloadFactory

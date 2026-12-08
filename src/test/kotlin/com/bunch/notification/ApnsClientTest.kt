@@ -2,9 +2,9 @@ package com.bunch.notification
 
 import com.bunch.notification.domain.NotificationType
 import com.bunch.notification.domain.push.PushDeviceEnvironment
-import com.bunch.notification.dto.PushAlert
-import com.bunch.notification.dto.PushAps
-import com.bunch.notification.dto.PushPayload
+import com.bunch.notification.domain.push.PushAlert
+import com.bunch.notification.domain.push.PushAps
+import com.bunch.notification.domain.push.PushPayload
 import com.bunch.notification.service.ApnsClient
 import com.bunch.notification.service.PushApnsSettings
 import com.fasterxml.jackson.databind.ObjectMapper

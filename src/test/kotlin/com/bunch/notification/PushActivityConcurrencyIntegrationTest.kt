@@ -18,9 +18,9 @@ import com.bunch.notification.domain.push.PushJob
 import com.bunch.notification.domain.push.PushJobRepository
 import com.bunch.notification.domain.push.PushJobStatus
 import com.bunch.notification.dto.ApnsResponse
-import com.bunch.notification.dto.NotificationTarget
-import com.bunch.notification.dto.PushAlert
-import com.bunch.notification.dto.PushAps
+import com.bunch.notification.domain.NotificationTarget
+import com.bunch.notification.domain.push.PushAlert
+import com.bunch.notification.domain.push.PushAps
 import com.bunch.notification.service.ApnsClient
 import com.bunch.notification.service.DeviceTokenCipher
 import com.bunch.notification.service.PushJobWriter

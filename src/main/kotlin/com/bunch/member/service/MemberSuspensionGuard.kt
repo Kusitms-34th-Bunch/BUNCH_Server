@@ -2,8 +2,9 @@ package com.bunch.member.service
 
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
+import com.bunch.global.security.MemberSuspensionCheck
+import com.bunch.member.domain.MemberSuspensionNotice
 import com.bunch.member.domain.MemberSuspensionStatusRepository
-import com.bunch.member.dto.MemberSuspensionNotice
 import org.springframework.stereotype.Component
 import java.time.Clock
 
@@ -12,9 +13,9 @@ import java.time.Clock
 class MemberSuspensionGuard(
     private val suspensions: MemberSuspensionStatusRepository,
     private val clock: Clock
-) {
+) : MemberSuspensionCheck {
     /** The suspension the member is under now, or null. */
-    fun active(memberId: Long): MemberSuspensionNotice? = suspensions.findActive(memberId, clock.instant())
+    override fun active(memberId: Long): MemberSuspensionNotice? = suspensions.findActive(memberId, clock.instant())
 
     /** Refuses a suspended member; the answer carries the reason and the end. */
     fun requireNotSuspended(memberId: Long) {

@@ -20,7 +20,7 @@ import com.bunch.image.service.ImageAssetService
 import com.bunch.member.domain.MemberRepository
 import com.bunch.notification.domain.NotificationTargetKind
 import com.bunch.notification.domain.NotificationType
-import com.bunch.notification.dto.NotificationTarget
+import com.bunch.notification.domain.NotificationTarget
 import com.bunch.notification.service.PushJobWriter
 import com.bunch.photo.domain.Photo
 import com.bunch.photo.service.PhotoService

@@ -8,7 +8,7 @@ import com.bunch.global.exception.ErrorCode
 import com.bunch.report.domain.ModerationRepository
 import com.bunch.report.domain.ReportQueryRepository
 import com.bunch.report.domain.ReportTargetType
-import com.bunch.report.dto.ReportTargetKey
+import com.bunch.report.domain.ReportTargetKey
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional

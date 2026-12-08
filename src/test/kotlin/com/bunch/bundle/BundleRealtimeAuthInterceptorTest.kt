@@ -6,7 +6,7 @@ import com.bunch.bundle.service.BundleRealtimeSessionRegistry
 import com.bunch.global.redis.RefreshTokenRepository
 import com.bunch.global.security.JwtSessionDetails
 import com.bunch.global.security.TokenProvider
-import com.bunch.member.dto.MemberSuspensionNotice
+import com.bunch.member.domain.MemberSuspensionNotice
 import com.bunch.member.service.MemberSuspensionGuard
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

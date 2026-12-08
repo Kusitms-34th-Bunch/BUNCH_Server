@@ -11,11 +11,11 @@ import com.bunch.report.domain.BunchSuspensionRepository
 import com.bunch.report.domain.MemberSuspensionRepository
 import com.bunch.report.domain.ReportTargetRepository
 import com.bunch.report.domain.ReportTargetType
-import com.bunch.report.dto.CommentRow
-import com.bunch.report.dto.ReportSummary
-import com.bunch.report.dto.ReportTargetKey
-import com.bunch.report.dto.SnapshotMember
-import com.bunch.report.dto.StoredSnapshot
+import com.bunch.report.domain.CommentRow
+import com.bunch.report.domain.ReportSummary
+import com.bunch.report.domain.ReportTargetKey
+import com.bunch.report.domain.SnapshotMember
+import com.bunch.report.domain.StoredSnapshot
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.springframework.stereotype.Component

@@ -15,8 +15,8 @@ import com.bunch.report.domain.ReportOwner
 import com.bunch.report.domain.ReportStatus
 import com.bunch.report.domain.ReportTargetType
 import com.bunch.report.domain.SuspensionRecordRepository
-import com.bunch.report.dto.ReceivedReportRow
-import com.bunch.report.dto.StoredSuspension
+import com.bunch.report.domain.ReceivedReportRow
+import com.bunch.report.domain.StoredSuspension
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional

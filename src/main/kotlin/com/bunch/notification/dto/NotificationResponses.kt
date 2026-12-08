@@ -1,19 +1,8 @@
 package com.bunch.notification.dto
 
-import com.bunch.notification.domain.NotificationTargetKind
+import com.bunch.notification.domain.NotificationTarget
 import com.bunch.notification.domain.NotificationType
 import java.time.Instant
-
-data class NotificationTarget(
-    val kind: NotificationTargetKind,
-    val bunchId: Long,
-    val bundleId: Long? = null,
-    val noticeId: Long? = null,
-    val targetBunchId: Long? = null,
-    val sourceBunchId: Long? = null,
-    val commentId: Long? = null,
-    val parentCommentId: Long? = null
-)
 
 data class NotificationItem(
     val id: Long,

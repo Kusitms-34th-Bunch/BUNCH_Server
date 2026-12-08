@@ -22,7 +22,7 @@ import com.bunch.notification.service.NotificationWriter
 import com.bunch.notification.service.PushJobWriter
 import com.bunch.notification.domain.NotificationType
 import com.bunch.notification.domain.NotificationTargetKind
-import com.bunch.notification.dto.NotificationTarget
+import com.bunch.notification.domain.NotificationTarget
 import com.bunch.photo.service.PhotoService
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional

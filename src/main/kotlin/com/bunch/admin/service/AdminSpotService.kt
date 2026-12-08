@@ -10,10 +10,10 @@ import com.bunch.feed.domain.SpotPeriod
 import com.bunch.feed.domain.SpotRepository
 import com.bunch.feed.domain.SpotSaveMode
 import com.bunch.feed.domain.SpotStatus
-import com.bunch.feed.dto.RegisteredSpotRow
-import com.bunch.feed.dto.SpotContent
-import com.bunch.feed.dto.SpotDraftRow
-import com.bunch.feed.dto.SpotPhoto
+import com.bunch.feed.domain.RegisteredSpotRow
+import com.bunch.feed.domain.SpotContent
+import com.bunch.feed.domain.SpotDraftRow
+import com.bunch.feed.domain.SpotPhoto
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.global.image.ImageUrls

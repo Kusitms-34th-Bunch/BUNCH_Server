@@ -1,8 +1,6 @@
-package com.bunch.report.dto
+package com.bunch.report.domain
 
 import com.bunch.bunch.domain.BunchReportReason
-import com.bunch.report.domain.ReportStatus
-import com.bunch.report.domain.ReportTargetType
 import java.time.Instant
 
 /** One reported target, with the values of its latest report. */

@@ -16,7 +16,7 @@ import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.global.redis.RefreshTokenRepository
 import com.bunch.global.security.TokenProvider
-import com.bunch.notification.dto.NotificationTarget
+import com.bunch.notification.domain.NotificationTarget
 import com.bunch.notification.service.PublishedNotificationAccess
 import com.bunch.social.domain.SocialContentReportRepository
 import com.bunch.social.dto.CreateSocialCommentRequest

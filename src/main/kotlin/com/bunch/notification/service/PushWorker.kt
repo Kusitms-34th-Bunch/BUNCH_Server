@@ -22,7 +22,7 @@ import com.bunch.notification.domain.push.PushJobStatus
 import com.bunch.notification.domain.push.PushPreference
 import com.bunch.notification.domain.push.PushPreferenceRepository
 import com.bunch.notification.dto.ApnsResponse
-import com.bunch.notification.dto.NotificationTarget
+import com.bunch.notification.domain.NotificationTarget
 import com.bunch.notification.dto.PushAttempt
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Scheduled

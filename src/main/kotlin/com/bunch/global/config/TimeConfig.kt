@@ -1,11 +1,11 @@
-package com.bunch.notification.service
+package com.bunch.global.config
 
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import java.time.Clock
 
 @Configuration
-class NotificationTime {
+class TimeConfig {
     @Bean
-    fun notificationClock(): Clock = Clock.systemUTC()
+    fun systemClock(): Clock = Clock.systemUTC()
 }

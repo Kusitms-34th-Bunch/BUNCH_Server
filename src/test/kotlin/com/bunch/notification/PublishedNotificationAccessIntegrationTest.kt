@@ -12,7 +12,7 @@ import com.bunch.notification.domain.Notification
 import com.bunch.notification.domain.NotificationRepository
 import com.bunch.notification.domain.NotificationTargetKind
 import com.bunch.notification.domain.NotificationType
-import com.bunch.notification.dto.NotificationTarget
+import com.bunch.notification.domain.NotificationTarget
 import com.bunch.notification.service.NotificationService
 import com.bunch.notification.service.PublishedNotificationAccess
 import org.assertj.core.api.Assertions.assertThat

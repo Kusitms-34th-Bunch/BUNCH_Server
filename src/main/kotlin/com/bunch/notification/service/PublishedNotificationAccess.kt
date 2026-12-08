@@ -5,7 +5,7 @@ import com.bunch.feed.domain.FeedAccessRepository
 import com.bunch.feed.service.FeedAccessService
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
-import com.bunch.notification.dto.NotificationTarget
+import com.bunch.notification.domain.NotificationTarget
 import com.bunch.social.domain.SocialCommentRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional

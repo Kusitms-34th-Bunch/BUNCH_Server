@@ -5,10 +5,10 @@ import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.notification.domain.Notification
 import com.bunch.notification.domain.NotificationType
-import com.bunch.notification.dto.NotificationTarget
-import com.bunch.notification.dto.PushAlert
-import com.bunch.notification.dto.PushAps
-import com.bunch.notification.dto.PushPayload
+import com.bunch.notification.domain.NotificationTarget
+import com.bunch.notification.domain.push.PushAlert
+import com.bunch.notification.domain.push.PushAps
+import com.bunch.notification.domain.push.PushPayload
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.springframework.stereotype.Component
 import java.util.UUID

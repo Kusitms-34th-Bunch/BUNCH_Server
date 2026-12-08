@@ -1,6 +1,5 @@
-package com.bunch.report.dto
+package com.bunch.report.domain
 
-import com.bunch.report.domain.ModerationActionType
 import java.time.Instant
 
 /** A reported bundle as it is now. The images are the keys of the stored files. */

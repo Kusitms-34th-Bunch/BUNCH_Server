@@ -11,9 +11,9 @@ import com.bunch.report.domain.ReceivedReportRepository
 import com.bunch.report.domain.ReportOwner
 import com.bunch.report.domain.ReportTargetRepository
 import com.bunch.report.domain.ReportTargetType
-import com.bunch.report.dto.CountedContentRow
-import com.bunch.report.dto.ReportSummary
-import com.bunch.report.dto.ReportTargetKey
+import com.bunch.report.domain.CountedContentRow
+import com.bunch.report.domain.ReportSummary
+import com.bunch.report.domain.ReportTargetKey
 import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.Duration

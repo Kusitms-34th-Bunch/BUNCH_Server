@@ -1,8 +1,6 @@
 package com.bunch.photo.controller
 
 import com.bunch.global.common.ApiResponse
-import com.bunch.global.image.ImageUploadLimiter
-import com.bunch.global.image.PhotoImageStorage
 import com.bunch.photo.dto.PhotoDateChangeRequest
 import com.bunch.photo.dto.PhotoDeleteRequest
 import com.bunch.photo.dto.PhotoUploadRequest
@@ -24,7 +22,6 @@ import org.springframework.web.multipart.MultipartFile
 @RestController
 @RequestMapping("/api/v1/bunches/{bunchId}/photos")
 class PhotoController(
-    private val images: PhotoImageStorage,
     private val photoService: PhotoService
 ) {
     @PostMapping(consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
@@ -34,11 +31,8 @@ class PhotoController(
         @RequestPart photo: MultipartFile,
         @ModelAttribute request: PhotoUploadRequest
     ): ApiResponse<PhotoUploadResponse> {
-        return ImageUploadLimiter.withPermit {
-            val command = request.toCommand(bunchId, userId.toLong())
-            val image = images.inspect(photo)
-            ApiResponse.ok(PhotoUploadResponse.from(photoService.upload(command, image)))
-        }
+        val command = request.toCommand(bunchId, userId.toLong())
+        return ApiResponse.ok(PhotoUploadResponse.from(photoService.upload(command, photo)))
     }
 
     @GetMapping

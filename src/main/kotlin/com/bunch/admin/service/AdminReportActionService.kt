@@ -16,7 +16,7 @@ import com.bunch.report.domain.ModerationRepository
 import com.bunch.report.domain.ReportQueryRepository
 import com.bunch.report.domain.ReportStatus
 import com.bunch.report.domain.SuspensionPeriod
-import com.bunch.report.dto.ReportTargetKey
+import com.bunch.report.domain.ReportTargetKey
 import com.bunch.report.service.SuspensionPushWriter
 import com.bunch.social.domain.SocialCommentRepository
 import com.bunch.social.service.SocialCommentService

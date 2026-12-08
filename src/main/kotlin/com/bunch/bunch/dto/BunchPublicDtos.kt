@@ -68,5 +68,3 @@ data class BunchPublicBundleDetail(
     val likedByCurrentBunch: Boolean,
     val commentCount: Long
 )
-
-data class BunchPublicBundleCover(val bundleId: Long, val objectKey: String)

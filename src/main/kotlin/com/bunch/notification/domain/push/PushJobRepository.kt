@@ -1,6 +1,5 @@
 package com.bunch.notification.domain.push
 
-import com.bunch.notification.dto.PushPayload
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock

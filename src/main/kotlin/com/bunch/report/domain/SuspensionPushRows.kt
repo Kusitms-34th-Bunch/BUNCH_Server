@@ -1,4 +1,4 @@
-package com.bunch.report.dto
+package com.bunch.report.domain
 
 data class ExpiredBunchSuspension(
     val id: Long,

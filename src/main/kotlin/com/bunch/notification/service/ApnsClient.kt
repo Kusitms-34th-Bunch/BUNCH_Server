@@ -2,7 +2,7 @@ package com.bunch.notification.service
 
 import com.bunch.notification.domain.push.PushDeviceEnvironment
 import com.bunch.notification.dto.ApnsResponse
-import com.bunch.notification.dto.PushPayload
+import com.bunch.notification.domain.push.PushPayload
 import com.fasterxml.jackson.databind.ObjectMapper
 import io.jsonwebtoken.Jwts
 import io.jsonwebtoken.SignatureAlgorithm

@@ -8,7 +8,7 @@ import com.bunch.notification.domain.push.PushJobRepository
 import com.bunch.notification.domain.push.PushJobStatus
 import com.bunch.notification.domain.push.PushPreference
 import com.bunch.notification.domain.push.PushPreferenceRepository
-import com.bunch.notification.dto.NotificationTarget
+import com.bunch.notification.domain.NotificationTarget
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
