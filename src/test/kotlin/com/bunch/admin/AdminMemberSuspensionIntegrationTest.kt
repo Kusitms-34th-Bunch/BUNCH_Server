@@ -3,7 +3,7 @@ package com.bunch.admin
 import com.bunch.admin.domain.AdminAccount
 import com.bunch.admin.domain.AdminAccountRepository
 import com.bunch.bunch.BunchIntegrationSupport
-import com.bunch.bunch.domain.BunchReportReason
+import com.bunch.social.domain.BunchReportReason
 import com.bunch.bunch.domain.Visibility
 import com.bunch.bundle.domain.Bundle
 import com.bunch.bundle.domain.BundleRepository

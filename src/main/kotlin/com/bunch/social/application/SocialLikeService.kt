@@ -2,7 +2,6 @@ package com.bunch.social.application
 
 import com.bunch.bunch.domain.BunchRepository
 import com.bunch.bundle.domain.BundleRepository
-import com.bunch.feed.application.FeedAccessService
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.member.domain.MemberRepository

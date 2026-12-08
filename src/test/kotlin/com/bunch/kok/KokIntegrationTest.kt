@@ -2,10 +2,10 @@ package com.bunch.kok
 
 import com.bunch.bunch.BunchIntegrationSupport
 import com.bunch.bunch.domain.BunchRepository
-import com.bunch.bunch.domain.BunchReportReason
-import com.bunch.bunch.api.dto.BunchReportRequest
-import com.bunch.bunch.api.dto.FollowDecision
-import com.bunch.bunch.application.BunchSocialService
+import com.bunch.social.domain.BunchReportReason
+import com.bunch.social.api.dto.BunchReportRequest
+import com.bunch.social.api.dto.FollowDecision
+import com.bunch.social.application.BunchSocialService
 import com.bunch.bundle.domain.BundleRepository
 import com.bunch.bundle.api.dto.BundleActor
 import com.bunch.bundle.api.dto.BundleLocationInput

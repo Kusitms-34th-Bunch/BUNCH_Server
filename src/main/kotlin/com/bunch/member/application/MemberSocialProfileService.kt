@@ -2,10 +2,10 @@ package com.bunch.member.application
 
 import com.bunch.global.image.ImageUrls
 import com.bunch.bunch.domain.Bunch
-import com.bunch.bunch.domain.BunchFollowRepository
-import com.bunch.bunch.api.dto.BunchSocialCard
-import com.bunch.bunch.api.dto.FollowResult
-import com.bunch.feed.application.FeedAccessService
+import com.bunch.social.domain.BunchFollowRepository
+import com.bunch.social.api.dto.BunchSocialCard
+import com.bunch.social.api.dto.FollowResult
+import com.bunch.social.application.FeedAccessService
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.member.domain.MemberBunchNameComparator

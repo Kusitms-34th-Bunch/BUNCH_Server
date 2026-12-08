@@ -2,7 +2,7 @@ package com.bunch.feed
 
 import com.bunch.feed.domain.FeedSegment
 import com.bunch.feed.api.dto.FeedCursor
-import com.bunch.feed.api.dto.FeedViewer
+import com.bunch.social.application.FeedViewer
 import com.bunch.feed.application.FeedCursorCodec
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode

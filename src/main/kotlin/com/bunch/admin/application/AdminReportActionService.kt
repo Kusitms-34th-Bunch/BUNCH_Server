@@ -1,8 +1,8 @@
 package com.bunch.admin.application
 
 import com.bunch.bunch.domain.Bunch
-import com.bunch.bunch.domain.BunchReportPolicy
-import com.bunch.bunch.domain.BunchReportReason
+import com.bunch.social.domain.BunchReportPolicy
+import com.bunch.social.domain.BunchReportReason
 import com.bunch.bunch.domain.BunchRepository
 import com.bunch.bundle.domain.Bundle
 import com.bunch.bundle.domain.BundleRepository

@@ -1,14 +1,14 @@
 package com.bunch.social
 
 import com.bunch.bunch.BunchIntegrationSupport
-import com.bunch.bunch.domain.BunchBlock
-import com.bunch.bunch.domain.BunchBlockRepository
-import com.bunch.bunch.domain.BunchFollow
-import com.bunch.bunch.domain.BunchFollowRepository
-import com.bunch.bunch.domain.BunchFollowStatus
-import com.bunch.bunch.domain.BunchProfileReport
-import com.bunch.bunch.domain.BunchProfileReportRepository
-import com.bunch.bunch.domain.BunchReportReason
+import com.bunch.social.domain.BunchBlock
+import com.bunch.social.domain.BunchBlockRepository
+import com.bunch.social.domain.BunchFollow
+import com.bunch.social.domain.BunchFollowRepository
+import com.bunch.social.domain.BunchFollowStatus
+import com.bunch.social.domain.BunchProfileReport
+import com.bunch.social.domain.BunchProfileReportRepository
+import com.bunch.social.domain.BunchReportReason
 import com.bunch.bunch.domain.Visibility
 import com.bunch.bundle.domain.Bundle
 import com.bunch.bundle.domain.BundleParticipant

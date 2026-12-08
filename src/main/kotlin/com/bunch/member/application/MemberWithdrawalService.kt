@@ -22,8 +22,8 @@ import com.bunch.member.domain.MemberRepository
 import com.bunch.member.api.dto.WithdrawalCheckResponse
 import com.bunch.member.api.dto.WithdrawalOwnerBunch
 import com.bunch.notification.application.NotificationService
-import com.bunch.notification.application.PushDeviceService
-import com.bunch.notification.application.PushPreferenceService
+import com.bunch.push.application.PushDeviceService
+import com.bunch.push.application.PushPreferenceService
 import com.bunch.report.application.ReportSnapshotRecorder
 import com.bunch.social.application.SocialCommentService
 import jakarta.persistence.EntityManager

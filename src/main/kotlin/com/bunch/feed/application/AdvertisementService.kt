@@ -1,5 +1,6 @@
 package com.bunch.feed.application
 
+import com.bunch.social.application.FeedAccessService
 import com.bunch.bunch.domain.BunchRepository
 import com.bunch.feed.domain.Advertisement
 import com.bunch.feed.domain.AdvertisementRepository

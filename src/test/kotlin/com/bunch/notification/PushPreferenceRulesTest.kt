@@ -1,8 +1,8 @@
 package com.bunch.notification
 
 import com.bunch.notification.domain.NotificationType
-import com.bunch.notification.domain.push.PushCategory
-import com.bunch.notification.domain.push.PushPreference
+import com.bunch.push.domain.PushCategory
+import com.bunch.push.domain.PushPreference
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest

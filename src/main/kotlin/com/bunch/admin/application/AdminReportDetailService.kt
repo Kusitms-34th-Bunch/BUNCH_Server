@@ -2,7 +2,7 @@ package com.bunch.admin.application
 
 import com.bunch.admin.api.dto.AdminReportDetailResponse
 import com.bunch.admin.api.dto.AdminReportHistoryResponse
-import com.bunch.bunch.domain.BunchReportReason
+import com.bunch.social.domain.BunchReportReason
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.report.domain.ModerationRepository

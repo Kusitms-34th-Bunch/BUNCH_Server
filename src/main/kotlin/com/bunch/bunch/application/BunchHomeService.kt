@@ -1,15 +1,16 @@
 package com.bunch.bunch.application
 
+import com.bunch.social.application.BunchSocialAccessService
 import com.bunch.global.image.ImageUrls
 import com.bunch.bunch.domain.BunchAccessScope
-import com.bunch.bunch.domain.BunchFollowRepository
+import com.bunch.social.domain.BunchFollowRepository
 import com.bunch.bunch.domain.BunchPublicRepository
 import com.bunch.bunch.domain.MembershipRole
 import com.bunch.bunch.api.dto.BunchHomeProfileResponse
 import com.bunch.bunch.api.dto.BunchHomeResponse
 import com.bunch.bunch.api.dto.BunchSuspensionNotice
 import com.bunch.bunch.api.dto.BunchPermissions
-import com.bunch.bunch.api.dto.FollowResult
+import com.bunch.social.api.dto.FollowResult
 import com.bunch.bunch.api.dto.toMyMembershipResponse
 import com.bunch.bundle.domain.BundleRepository
 import com.bunch.bundle.domain.BundleStatus

@@ -14,11 +14,11 @@ import com.bunch.notification.domain.Notification
 import com.bunch.notification.domain.NotificationRepository
 import com.bunch.notification.domain.NotificationTargetKind
 import com.bunch.notification.domain.NotificationType
-import com.bunch.notification.domain.push.PushAuthorizationStatus
-import com.bunch.notification.domain.push.PushDevice
-import com.bunch.notification.domain.push.PushDeviceEnvironment
-import com.bunch.notification.domain.push.PushDeviceRepository
-import com.bunch.notification.domain.push.PushJobRepository
+import com.bunch.push.domain.PushAuthorizationStatus
+import com.bunch.push.domain.PushDevice
+import com.bunch.push.domain.PushDeviceEnvironment
+import com.bunch.push.domain.PushDeviceRepository
+import com.bunch.push.domain.PushJobRepository
 import com.bunch.social.api.dto.CreateSocialCommentRequest
 import com.bunch.social.application.SocialCommentService
 import com.bunch.notification.domain.NotificationTarget

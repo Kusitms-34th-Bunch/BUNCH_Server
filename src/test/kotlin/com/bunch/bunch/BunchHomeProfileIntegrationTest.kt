@@ -1,8 +1,8 @@
 package com.bunch.bunch
 
 import com.bunch.bunch.domain.BunchAccessNoticeRepository
-import com.bunch.bunch.domain.BunchFollowRepository
-import com.bunch.bunch.domain.BunchFollowStatus
+import com.bunch.social.domain.BunchFollowRepository
+import com.bunch.social.domain.BunchFollowStatus
 import com.bunch.bunch.domain.BunchRepository
 import com.bunch.bunch.domain.ProfileImageAction
 import com.bunch.bunch.domain.Visibility
@@ -10,7 +10,7 @@ import com.bunch.bunch.api.dto.BunchProfileRequest
 import com.bunch.bunch.application.BunchHomeService
 import com.bunch.bunch.application.BunchListService
 import com.bunch.bunch.application.BunchProfileService
-import com.bunch.bunch.application.BunchSocialService
+import com.bunch.social.application.BunchSocialService
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.global.image.ProfileImageStorage
@@ -23,11 +23,11 @@ import com.bunch.notification.domain.Notification
 import com.bunch.notification.domain.NotificationRepository
 import com.bunch.notification.domain.NotificationTargetKind
 import com.bunch.notification.domain.NotificationType
-import com.bunch.notification.domain.push.PushAuthorizationStatus
-import com.bunch.notification.domain.push.PushDeviceEnvironment
+import com.bunch.push.domain.PushAuthorizationStatus
+import com.bunch.push.domain.PushDeviceEnvironment
 import com.bunch.notification.domain.NotificationTarget
-import com.bunch.notification.api.dto.PushDeviceRegistrationRequest
-import com.bunch.notification.application.PushDeviceService
+import com.bunch.push.api.dto.PushDeviceRegistrationRequest
+import com.bunch.push.application.PushDeviceService
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach

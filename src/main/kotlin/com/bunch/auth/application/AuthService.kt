@@ -12,7 +12,7 @@ import com.bunch.global.oidc.AuthProvider
 import com.bunch.member.domain.MemberRepository
 import com.bunch.member.application.MemberSuspensionGuard
 import com.bunch.member.application.SocialMemberRegistry
-import com.bunch.notification.application.PushDeviceService
+import com.bunch.push.application.PushDeviceService
 import org.springframework.dao.DataAccessException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional

@@ -1,9 +1,9 @@
 package com.bunch.kok
 
 import com.bunch.bunch.BunchIntegrationSupport
-import com.bunch.bunch.api.dto.FollowDecision
+import com.bunch.social.api.dto.FollowDecision
 import com.bunch.bunch.application.BunchPublicService
-import com.bunch.bunch.application.BunchSocialService
+import com.bunch.social.application.BunchSocialService
 import com.bunch.global.exception.ErrorCode
 import com.bunch.kok.api.dto.KokCardResponse
 import com.bunch.kok.application.KokService

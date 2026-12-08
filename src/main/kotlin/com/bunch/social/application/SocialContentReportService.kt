@@ -1,12 +1,10 @@
 package com.bunch.social.application
 
-import com.bunch.bunch.domain.BunchReportPolicy
+import com.bunch.social.domain.BunchReportPolicy
 import com.bunch.bunch.domain.BunchRepository
 import com.bunch.bunch.domain.MembershipRole
 import com.bunch.bundle.domain.BundleRepository
-import com.bunch.feed.domain.FeedContentKind
-import com.bunch.feed.api.dto.FeedBundleInteraction
-import com.bunch.feed.application.FeedAccessService
+import com.bunch.social.domain.FeedContentKind
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.member.domain.MemberRepository

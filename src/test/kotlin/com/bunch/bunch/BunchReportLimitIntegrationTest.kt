@@ -1,10 +1,10 @@
 package com.bunch.bunch
 
-import com.bunch.bunch.domain.BunchProfileReportRepository
-import com.bunch.bunch.domain.BunchReportReason
-import com.bunch.bunch.api.dto.BunchReportRequest
-import com.bunch.bunch.api.dto.BunchReportResult
-import com.bunch.bunch.application.BunchSocialService
+import com.bunch.social.domain.BunchProfileReportRepository
+import com.bunch.social.domain.BunchReportReason
+import com.bunch.social.api.dto.BunchReportRequest
+import com.bunch.social.api.dto.BunchReportResult
+import com.bunch.social.application.BunchSocialService
 import com.bunch.global.exception.BusinessException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy

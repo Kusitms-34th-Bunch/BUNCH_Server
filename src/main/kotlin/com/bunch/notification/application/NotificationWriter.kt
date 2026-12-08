@@ -1,13 +1,14 @@
 package com.bunch.notification.application
 
+import com.bunch.push.application.PushJobWriter
 import com.bunch.bunch.domain.BunchMembershipRepository
 import com.bunch.bundle.domain.BundleParticipantRepository
 import com.bunch.bundle.domain.Bundle
 import com.bunch.bundle.domain.BundleParticipant
 import com.bunch.bunch.domain.MembershipRole
 import com.bunch.bunch.domain.Bunch
-import com.bunch.bunch.domain.BunchFollow
-import com.bunch.bunch.domain.BunchFollowStatus
+import com.bunch.social.domain.BunchFollow
+import com.bunch.social.domain.BunchFollowStatus
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.notification.domain.Notification

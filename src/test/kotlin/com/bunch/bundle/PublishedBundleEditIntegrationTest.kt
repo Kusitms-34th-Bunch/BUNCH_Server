@@ -1,18 +1,18 @@
 package com.bunch.bundle
 
 import com.bunch.bunch.BunchIntegrationSupport
-import com.bunch.bunch.domain.BunchBlock
-import com.bunch.bunch.domain.BunchBlockRepository
-import com.bunch.bunch.domain.BunchProfileReport
-import com.bunch.bunch.domain.BunchProfileReportRepository
-import com.bunch.bunch.domain.BunchReportReason
+import com.bunch.social.domain.BunchBlock
+import com.bunch.social.domain.BunchBlockRepository
+import com.bunch.social.domain.BunchProfileReport
+import com.bunch.social.domain.BunchProfileReportRepository
+import com.bunch.social.domain.BunchReportReason
 import com.bunch.bunch.domain.BunchMembershipRepository
 import com.bunch.bunch.domain.BunchRepository
 import com.bunch.bunch.domain.Visibility
 import com.bunch.bunch.application.BunchPublicService
-import com.bunch.bunch.application.BunchSocialService
-import com.bunch.bunch.api.dto.FollowDecision
-import com.bunch.feed.application.FeedAccessService
+import com.bunch.social.application.BunchSocialService
+import com.bunch.social.api.dto.FollowDecision
+import com.bunch.social.application.FeedAccessService
 import com.bunch.feed.application.FeedService
 import com.bunch.feed.api.dto.FeedBundleItem
 import com.bunch.bundle.domain.*

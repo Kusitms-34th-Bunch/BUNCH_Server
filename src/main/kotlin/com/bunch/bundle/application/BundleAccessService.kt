@@ -10,7 +10,7 @@ import com.bunch.bundle.domain.BundleParticipantRepository
 import com.bunch.bundle.domain.BundleRepository
 import com.bunch.bundle.domain.BundleStatus
 import com.bunch.bundle.api.dto.BundlePermissions
-import com.bunch.feed.application.FeedAccessService
+import com.bunch.social.application.FeedAccessService
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import jakarta.persistence.EntityManager

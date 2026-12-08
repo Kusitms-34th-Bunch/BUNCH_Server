@@ -5,7 +5,7 @@ import com.bunch.admin.api.dto.AdminReceivedBunch
 import com.bunch.admin.api.dto.AdminReceivedReport
 import com.bunch.admin.api.dto.AdminReceivedReportListResponse
 import com.bunch.admin.api.dto.AdminReceivedResult
-import com.bunch.bunch.domain.BunchReportReason
+import com.bunch.social.domain.BunchReportReason
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.report.domain.BunchSuspensionRepository

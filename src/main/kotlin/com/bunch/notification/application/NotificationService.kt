@@ -1,7 +1,7 @@
 package com.bunch.notification.application
 
 import com.bunch.bunch.domain.BunchMembershipRepository
-import com.bunch.bunch.application.BunchSocialAccessService
+import com.bunch.social.application.BunchSocialAccessService
 import com.bunch.member.domain.MemberRepository
 import com.bunch.bundle.domain.BundleRepository
 import com.bunch.bundle.domain.BundleStatus

@@ -1,17 +1,17 @@
 package com.bunch.bunch
 
-import com.bunch.bunch.domain.BunchFollowRepository
-import com.bunch.bunch.domain.BunchFollowStatus
-import com.bunch.bunch.domain.BunchReportReason
+import com.bunch.social.domain.BunchFollowRepository
+import com.bunch.social.domain.BunchFollowStatus
+import com.bunch.social.domain.BunchReportReason
 import com.bunch.bunch.domain.CharacterType
 import com.bunch.bunch.domain.Visibility
 import com.bunch.bunch.api.dto.CreateBunchRequest
-import com.bunch.bunch.api.dto.BunchReportRequest
-import com.bunch.bunch.api.dto.FollowDecision
-import com.bunch.bunch.api.dto.FollowDecisionState
-import com.bunch.bunch.api.dto.FollowDecisionResult
-import com.bunch.bunch.api.dto.FollowState
-import com.bunch.bunch.application.BunchSocialService
+import com.bunch.social.api.dto.BunchReportRequest
+import com.bunch.social.api.dto.FollowDecision
+import com.bunch.social.api.dto.FollowDecisionState
+import com.bunch.social.api.dto.FollowDecisionResult
+import com.bunch.social.api.dto.FollowState
+import com.bunch.social.application.BunchSocialService
 import com.bunch.global.exception.ErrorCode
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy

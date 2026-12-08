@@ -8,7 +8,7 @@ import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.member.domain.MemberRepository
 import com.bunch.notification.application.NotificationWriter
-import com.bunch.notification.application.PushJobWriter
+import com.bunch.push.application.PushJobWriter
 import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation

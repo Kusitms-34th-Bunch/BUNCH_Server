@@ -6,7 +6,7 @@ import com.bunch.bunch.domain.Visibility
 import com.bunch.bundle.domain.Bundle
 import com.bunch.bundle.domain.BundleRepository
 import com.bunch.bundle.domain.BundleStatus
-import com.bunch.feed.application.FeedAccessService
+import com.bunch.social.application.FeedAccessService
 import com.bunch.global.exception.ErrorCode
 import com.bunch.notification.domain.Notification
 import com.bunch.notification.domain.NotificationRepository

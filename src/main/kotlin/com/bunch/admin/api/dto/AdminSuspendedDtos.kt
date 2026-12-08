@@ -1,6 +1,6 @@
 package com.bunch.admin.api.dto
 
-import com.bunch.bunch.domain.BunchReportReason
+import com.bunch.social.domain.BunchReportReason
 import com.bunch.bunch.domain.MembershipRole
 import com.bunch.report.domain.ModerationActionType
 import com.bunch.report.domain.ReleaseType

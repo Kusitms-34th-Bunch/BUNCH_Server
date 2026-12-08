@@ -1,6 +1,6 @@
 package com.bunch.report.domain
 
-import com.bunch.bunch.domain.BunchReportReason
+import com.bunch.social.domain.BunchReportReason
 import java.time.Instant
 
 /** One reported target, with the values of its latest report. */

@@ -3,12 +3,12 @@ package com.bunch.admin
 import com.bunch.admin.domain.AdminAccount
 import com.bunch.admin.domain.AdminAccountRepository
 import com.bunch.bunch.BunchIntegrationSupport
-import com.bunch.bunch.domain.BunchReportReason
+import com.bunch.social.domain.BunchReportReason
 import com.bunch.bunch.domain.Visibility
 import com.bunch.bundle.domain.Bundle
 import com.bunch.bundle.domain.BundleRepository
 import com.bunch.bundle.domain.BundleStatus
-import com.bunch.feed.application.FeedAccessService
+import com.bunch.social.application.FeedAccessService
 import com.bunch.global.exception.ErrorCode
 import com.bunch.global.redis.AdminSessionRedisRepository
 import com.bunch.global.security.AdminTokens

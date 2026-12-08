@@ -1,12 +1,12 @@
 package com.bunch.notification
 
 import com.bunch.notification.domain.NotificationType
-import com.bunch.notification.domain.push.PushDeviceEnvironment
-import com.bunch.notification.domain.push.PushAlert
-import com.bunch.notification.domain.push.PushAps
-import com.bunch.notification.domain.push.PushPayload
-import com.bunch.notification.infra.ApnsClient
-import com.bunch.notification.infra.PushApnsSettings
+import com.bunch.push.domain.PushDeviceEnvironment
+import com.bunch.push.domain.PushAlert
+import com.bunch.push.domain.PushAps
+import com.bunch.push.domain.PushPayload
+import com.bunch.push.infra.ApnsClient
+import com.bunch.push.infra.PushApnsSettings
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.sun.net.httpserver.HttpServer
 import io.jsonwebtoken.Jwts

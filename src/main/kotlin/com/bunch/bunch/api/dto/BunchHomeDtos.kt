@@ -1,5 +1,6 @@
 package com.bunch.bunch.api.dto
 
+import com.bunch.social.api.dto.FollowState
 import com.bunch.bunch.domain.Bunch
 import com.bunch.bunch.domain.BunchAccessScope
 import com.bunch.bunch.domain.BunchMembership

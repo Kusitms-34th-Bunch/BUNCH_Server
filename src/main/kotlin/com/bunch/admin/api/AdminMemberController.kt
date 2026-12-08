@@ -6,7 +6,7 @@ import com.bunch.admin.application.AdminMemberSuspensionService
 import com.bunch.admin.application.AdminReceivedReportService
 import com.bunch.admin.application.AdminSuspendedDetailService
 import com.bunch.admin.application.AdminSuspendedListService
-import com.bunch.bunch.domain.BunchReportReason
+import com.bunch.social.domain.BunchReportReason
 import com.bunch.global.common.ApiResponse
 import com.bunch.global.security.AdminPrincipal
 import com.bunch.report.domain.ReportOwner

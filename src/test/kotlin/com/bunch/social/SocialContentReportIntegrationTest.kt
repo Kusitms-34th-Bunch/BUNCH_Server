@@ -1,17 +1,17 @@
 package com.bunch.social
 
 import com.bunch.bunch.BunchIntegrationSupport
-import com.bunch.bunch.domain.BunchBlock
-import com.bunch.bunch.domain.BunchBlockRepository
-import com.bunch.bunch.domain.BunchReportReason
+import com.bunch.social.domain.BunchBlock
+import com.bunch.social.domain.BunchBlockRepository
+import com.bunch.social.domain.BunchReportReason
 import com.bunch.bunch.domain.Visibility
-import com.bunch.bunch.api.dto.BunchReportRequest
-import com.bunch.bunch.application.BunchSocialService
+import com.bunch.social.api.dto.BunchReportRequest
+import com.bunch.social.application.BunchSocialService
 import com.bunch.bundle.domain.Bundle
 import com.bunch.bundle.domain.BundleRepository
 import com.bunch.bundle.domain.BundleStatus
-import com.bunch.feed.domain.FeedContentKind
-import com.bunch.feed.application.FeedAccessService
+import com.bunch.social.domain.FeedContentKind
+import com.bunch.social.application.FeedAccessService
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.global.redis.RefreshTokenRepository

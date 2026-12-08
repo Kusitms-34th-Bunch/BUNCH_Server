@@ -21,7 +21,7 @@ import com.bunch.bundle.api.dto.BundleLocationResponse
 import com.bunch.bundle.api.dto.BundleLocationState
 import com.bunch.bundle.api.dto.BundleLocationsRemovedEvent
 import com.bunch.bundle.api.dto.BundleLocationsRequest
-import com.bunch.feed.application.FeedAccessService
+import com.bunch.social.application.FeedAccessService
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.place.domain.PlaceDetails

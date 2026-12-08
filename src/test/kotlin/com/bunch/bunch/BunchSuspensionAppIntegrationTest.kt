@@ -10,7 +10,7 @@ import com.bunch.bundle.api.dto.BundleActor
 import com.bunch.bundle.api.dto.CreateBundleRequest
 import com.bunch.bundle.api.dto.PublishBundleRequest
 import com.bunch.bundle.application.BundleService
-import com.bunch.feed.application.FeedAccessService
+import com.bunch.social.application.FeedAccessService
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import org.assertj.core.api.Assertions.assertThat

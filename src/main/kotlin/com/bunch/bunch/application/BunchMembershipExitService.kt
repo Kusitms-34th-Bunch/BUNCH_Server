@@ -19,7 +19,7 @@ import com.bunch.global.exception.ErrorCode
 import com.bunch.member.domain.Member
 import com.bunch.member.domain.MemberRepository
 import com.bunch.notification.application.NotificationWriter
-import com.bunch.notification.application.PushJobWriter
+import com.bunch.push.application.PushJobWriter
 import com.bunch.notification.domain.NotificationType
 import com.bunch.notification.domain.NotificationTargetKind
 import com.bunch.notification.domain.NotificationTarget

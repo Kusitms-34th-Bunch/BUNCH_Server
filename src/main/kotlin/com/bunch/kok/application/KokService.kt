@@ -7,8 +7,7 @@ import com.bunch.bunch.domain.BunchMembershipRepository
 import com.bunch.bunch.domain.BunchRepository
 import com.bunch.bundle.domain.BundleRepository
 import com.bunch.bundle.application.BundleLocationService
-import com.bunch.feed.domain.FeedQueryRepository
-import com.bunch.feed.application.FeedAccessService
+import com.bunch.social.application.FeedAccessService
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.member.domain.MemberRepository
@@ -47,7 +46,6 @@ class KokService(
     private val entityManager: EntityManager,
     private val memberships: BunchMembershipRepository,
     private val notices: BunchAccessNoticeRepository,
-    private val feedQueries: FeedQueryRepository,
     private val mapper: ObjectMapper,
     private val clock: Clock
 ) {
@@ -111,7 +109,7 @@ class KokService(
                 .associateBy { it.id }
         }
         val sourceBunches = if (sources.isEmpty()) emptyMap() else {
-            feedQueries.bunches(sources.values.map { it.bunchId }.distinct()).associateBy { it.id }
+            bunches.findNamesByIdIn(sources.values.map { it.bunchId }.distinct()).associateBy { it.id }
         }
         return rows.map { pin ->
             val source = sources[pin.sourceBundleId]

@@ -8,7 +8,7 @@ import com.bunch.admin.api.dto.AdminSuspensionPreviewResponse
 import com.bunch.admin.application.AdminReportActionService
 import com.bunch.admin.application.AdminReportDetailService
 import com.bunch.admin.application.AdminReportListService
-import com.bunch.bunch.domain.BunchReportReason
+import com.bunch.social.domain.BunchReportReason
 import com.bunch.global.common.ApiResponse
 import com.bunch.global.security.AdminPrincipal
 import com.bunch.report.domain.ReportFilter

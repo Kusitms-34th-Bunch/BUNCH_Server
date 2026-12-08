@@ -1,6 +1,6 @@
 package com.bunch.social.api.dto
 
-import com.bunch.bunch.domain.BunchReportReason
+import com.bunch.social.domain.BunchReportReason
 
 data class SocialContentReportRequest(val reason: BunchReportReason, val detail: String? = null)
 

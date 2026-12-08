@@ -1,5 +1,6 @@
 package com.bunch.bunch.application
 
+import com.bunch.social.application.BunchSocialAccessService
 import com.bunch.global.image.ImageUrls
 import com.bunch.bunch.domain.PublicBundlePhotoRow
 import com.bunch.bunch.domain.BunchMembershipRepository
@@ -10,14 +11,14 @@ import com.bunch.bunch.api.dto.BunchPublicBundleContributor
 import com.bunch.bunch.api.dto.BunchPublicBundleDetail
 import com.bunch.bunch.api.dto.BunchPublicBundlePhoto
 import com.bunch.bunch.api.dto.BunchMemberResponse
-import com.bunch.bunch.api.dto.BunchSocialPage
+import com.bunch.social.api.dto.BunchSocialPage
 import com.bunch.bundle.domain.Bundle
 import com.bunch.bundle.api.dto.BundleLocationResponse
 import com.bunch.bundle.application.BundlePhotoPickService
 import com.bunch.bundle.application.BundleAccessService
 import com.bunch.bundle.application.BundleAttributionService
 import com.bunch.bundle.application.BundleLocationService
-import com.bunch.feed.application.FeedAccessService
+import com.bunch.social.application.FeedAccessService
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.social.api.dto.SocialLikeSummary

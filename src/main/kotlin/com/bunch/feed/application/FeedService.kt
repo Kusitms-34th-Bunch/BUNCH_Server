@@ -1,5 +1,6 @@
 package com.bunch.feed.application
 
+import com.bunch.social.application.FeedAccessService
 import com.bunch.global.image.ImageUrls
 import com.bunch.bundle.domain.Bundle
 import com.bunch.bundle.application.BundleAttributionService

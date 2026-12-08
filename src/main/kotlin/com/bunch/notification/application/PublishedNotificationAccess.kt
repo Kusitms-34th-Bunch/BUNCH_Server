@@ -1,8 +1,8 @@
 package com.bunch.notification.application
 
 import com.bunch.bunch.application.BunchAccessNoticeService
-import com.bunch.feed.domain.FeedAccessRepository
-import com.bunch.feed.application.FeedAccessService
+import com.bunch.social.domain.FeedAccessRepository
+import com.bunch.social.application.FeedAccessService
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.notification.domain.NotificationTarget

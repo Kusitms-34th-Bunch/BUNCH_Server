@@ -1,8 +1,8 @@
 package com.bunch.member.api.dto
 
 import com.bunch.bunch.api.dto.BunchResponse
-import com.bunch.bunch.api.dto.BunchSocialCard
-import com.bunch.bunch.api.dto.FollowState
+import com.bunch.social.api.dto.BunchSocialCard
+import com.bunch.social.api.dto.FollowState
 
 data class MemberResponse(
     val memberId: Long,

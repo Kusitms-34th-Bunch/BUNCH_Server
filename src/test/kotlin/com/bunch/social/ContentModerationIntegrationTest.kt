@@ -1,11 +1,11 @@
 package com.bunch.social
 
 import com.bunch.bunch.BunchIntegrationSupport
-import com.bunch.bunch.domain.BunchReportReason
+import com.bunch.social.domain.BunchReportReason
 import com.bunch.bundle.domain.BundleEventType
 import com.bunch.bundle.api.dto.BundleChangedEvent
 import com.bunch.bundle.application.BundleService
-import com.bunch.feed.application.FeedAccessService
+import com.bunch.social.application.FeedAccessService
 import com.bunch.global.exception.ErrorCode
 import com.bunch.global.image.ProfileImageStorage
 import com.bunch.image.domain.ImageAsset

@@ -1,11 +1,11 @@
 package com.bunch.member
 
 import com.bunch.bunch.BunchIntegrationSupport
-import com.bunch.bunch.domain.BunchReportReason
-import com.bunch.bunch.api.dto.BunchReportRequest
-import com.bunch.bunch.api.dto.FollowDecision
-import com.bunch.bunch.api.dto.FollowState
-import com.bunch.bunch.application.BunchSocialService
+import com.bunch.social.domain.BunchReportReason
+import com.bunch.social.api.dto.BunchReportRequest
+import com.bunch.social.api.dto.FollowDecision
+import com.bunch.social.api.dto.FollowState
+import com.bunch.social.application.BunchSocialService
 import com.bunch.global.exception.ErrorCode
 import com.bunch.global.redis.RefreshTokenRepository
 import com.bunch.global.security.TokenProvider

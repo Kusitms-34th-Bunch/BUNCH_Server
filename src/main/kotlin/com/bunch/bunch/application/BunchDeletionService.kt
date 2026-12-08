@@ -21,7 +21,7 @@ import com.bunch.member.domain.MemberRepository
 import com.bunch.notification.domain.NotificationTargetKind
 import com.bunch.notification.domain.NotificationType
 import com.bunch.notification.domain.NotificationTarget
-import com.bunch.notification.application.PushJobWriter
+import com.bunch.push.application.PushJobWriter
 import com.bunch.photo.domain.Photo
 import com.bunch.photo.application.PhotoService
 import jakarta.persistence.EntityManager

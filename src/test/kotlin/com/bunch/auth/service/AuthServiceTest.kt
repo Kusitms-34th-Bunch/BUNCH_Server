@@ -12,7 +12,7 @@ import com.bunch.global.exception.ErrorCode
 import com.bunch.member.domain.*
 import com.bunch.member.application.MemberSuspensionGuard
 import com.bunch.member.application.SocialMemberRegistry
-import com.bunch.notification.application.PushDeviceService
+import com.bunch.push.application.PushDeviceService
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.*

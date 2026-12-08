@@ -12,7 +12,7 @@ import com.bunch.global.exception.ErrorCode
 import com.bunch.global.profanity.ProfanityDictionary
 import com.bunch.global.profanity.ProfanityFilter
 import com.bunch.image.application.ImageAssetService
-import com.bunch.feed.application.FeedAccessService
+import com.bunch.social.application.FeedAccessService
 import com.bunch.social.api.dto.SocialLikeSummary
 import com.bunch.social.application.SocialLikeService
 import com.bunch.social.application.SocialCommentService
@@ -21,7 +21,7 @@ import com.bunch.photo.domain.ProcessingStatus
 import com.bunch.photo.domain.PhotoRepository
 import com.bunch.photo.application.PhotoService
 import com.bunch.notification.application.NotificationWriter
-import com.bunch.notification.application.PushJobWriter
+import com.bunch.push.application.PushJobWriter
 import com.bunch.recommendation.application.RecommendationService
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.springframework.context.ApplicationEventPublisher

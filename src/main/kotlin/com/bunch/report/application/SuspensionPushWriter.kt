@@ -5,7 +5,7 @@ import com.bunch.member.domain.AccountStatus
 import com.bunch.member.domain.MemberRepository
 import com.bunch.member.domain.SignupStatus
 import com.bunch.notification.domain.NotificationType
-import com.bunch.notification.application.PushJobWriter
+import com.bunch.push.application.PushJobWriter
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
