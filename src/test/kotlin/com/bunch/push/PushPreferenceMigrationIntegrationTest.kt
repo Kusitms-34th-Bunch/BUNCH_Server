@@ -1,4 +1,4 @@
-package com.bunch.notification
+package com.bunch.push
 
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy

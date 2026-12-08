@@ -1,5 +1,6 @@
-package com.bunch.bunch
+package com.bunch.social
 
+import com.bunch.bunch.BunchIntegrationSupport
 import com.bunch.social.domain.BunchFollowRepository
 import com.bunch.social.domain.BunchFollowStatus
 import com.bunch.social.domain.BunchReportReason

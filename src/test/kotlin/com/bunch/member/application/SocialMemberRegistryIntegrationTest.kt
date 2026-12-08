@@ -1,4 +1,4 @@
-package com.bunch.member.service
+package com.bunch.member.application
 
 import com.bunch.member.application.SocialMemberRegistry
 import com.bunch.member.domain.*

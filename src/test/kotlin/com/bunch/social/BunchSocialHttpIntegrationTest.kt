@@ -1,5 +1,6 @@
-package com.bunch.bunch
+package com.bunch.social
 
+import com.bunch.bunch.BunchIntegrationSupport
 import com.bunch.global.exception.ErrorCode
 import com.bunch.global.redis.RefreshTokenRepository
 import com.bunch.global.security.TokenPair

@@ -1,4 +1,4 @@
-package com.bunch.auth.service
+package com.bunch.auth.application
 
 import com.bunch.auth.application.AuthService
 import com.bunch.global.oidc.AuthProvider

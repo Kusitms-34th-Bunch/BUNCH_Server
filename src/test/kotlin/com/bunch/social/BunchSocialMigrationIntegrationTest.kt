@@ -1,4 +1,4 @@
-package com.bunch.bunch
+package com.bunch.social
 
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy

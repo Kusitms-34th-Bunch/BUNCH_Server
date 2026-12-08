@@ -1,4 +1,4 @@
-package com.bunch.notification
+package com.bunch.push
 
 import com.bunch.bunch.BunchIntegrationSupport
 import com.bunch.bundle.domain.Bundle

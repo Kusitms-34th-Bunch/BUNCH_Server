@@ -1,5 +1,6 @@
-package com.bunch.bunch
+package com.bunch.social
 
+import com.bunch.bunch.BunchIntegrationSupport
 import com.bunch.social.domain.BunchProfileReportRepository
 import com.bunch.social.domain.BunchReportReason
 import com.bunch.social.api.dto.BunchReportRequest

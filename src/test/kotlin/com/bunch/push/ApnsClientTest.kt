@@ -1,4 +1,4 @@
-package com.bunch.notification
+package com.bunch.push
 
 import com.bunch.notification.domain.NotificationType
 import com.bunch.push.domain.PushDeviceEnvironment
