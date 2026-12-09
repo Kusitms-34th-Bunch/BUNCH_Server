@@ -14,6 +14,7 @@ import com.bunch.bunch.api.dto.BunchMembershipExitRequest
 import com.bunch.bunch.api.dto.BunchRemovalRequest
 import com.bunch.bunch.api.dto.BunchRemovalResponse
 import com.bunch.bundle.application.BundleService
+import com.bunch.global.common.Sha256
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.member.domain.Member
@@ -26,7 +27,6 @@ import com.bunch.notification.domain.NotificationTarget
 import com.bunch.photo.application.PhotoService
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.security.MessageDigest
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -294,9 +294,7 @@ class BunchMembershipExitService(
         defaultBunchId = result.longValueOrNull("defaultBunchId")
     )
 
-    private fun fingerprint(vararg values: Any?): String = MessageDigest.getInstance("SHA-256")
-        .digest(values.joinToString("|") { it?.toString() ?: "null" }.toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it) }
+    private fun fingerprint(vararg values: Any?): String = Sha256.joined("|", values.asList())
 
     private fun fail(errorCode: ErrorCode): Nothing = throw BusinessException(errorCode)
 

@@ -10,7 +10,7 @@ import jakarta.validation.Valid
 import org.springframework.http.CacheControl
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.Authentication
-import com.bunch.global.security.JwtSessionDetails
+import com.bunch.global.security.requireSessionId
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import org.springframework.web.bind.annotation.*
@@ -43,11 +43,10 @@ class AuthController(private val authService: AuthService) {
     fun wsToken(authentication: Authentication): ResponseEntity<ApiResponse<AuthResponses.WsTokenResponse>> {
         val userId = (authentication.principal as? String)?.toLongOrNull()
             ?: throw BusinessException(ErrorCode.UNAUTHORIZED)
-        val session = authentication.details as? JwtSessionDetails
-            ?: throw BusinessException(ErrorCode.UNAUTHORIZED)
+        val sessionId = authentication.requireSessionId()
         return ResponseEntity.ok()
             .cacheControl(CacheControl.noStore())
-            .body(ApiResponse.ok(authService.issueWsToken(userId, session.sessionId)))
+            .body(ApiResponse.ok(authService.issueWsToken(userId, sessionId)))
     }
 
     @PostMapping("/reissue")
@@ -61,9 +60,8 @@ class AuthController(private val authService: AuthService) {
     fun logout(authentication: Authentication): ResponseEntity<ApiResponse<Unit>> {
         val userId = authentication.principal as? String
             ?: throw BusinessException(ErrorCode.UNAUTHORIZED)
-        val session = authentication.details as? JwtSessionDetails
-            ?: throw BusinessException(ErrorCode.UNAUTHORIZED)
-        authService.logout(userId, session.sessionId)
+        val sessionId = authentication.requireSessionId()
+        authService.logout(userId, sessionId)
         return ResponseEntity.ok(ApiResponse.empty(Unit))
     }
 

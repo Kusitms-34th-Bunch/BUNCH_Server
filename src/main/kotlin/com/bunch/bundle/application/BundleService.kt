@@ -7,6 +7,7 @@ import com.bunch.bunch.domain.BunchMembershipRepository
 import com.bunch.bunch.application.BunchSuspensionGuard
 import com.bunch.bundle.domain.*
 import com.bunch.bundle.api.dto.*
+import com.bunch.global.common.Sha256
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.global.profanity.ProfanityDictionary
@@ -30,7 +31,6 @@ import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
-import java.security.MessageDigest
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -980,8 +980,7 @@ class BundleService(
         publishBlockers = publishBlockers(bundle, state)
     )
 
-    private fun fingerprint(value: Any): String = MessageDigest.getInstance("SHA-256")
-        .digest(mapper.writeValueAsBytes(value)).joinToString("") { "%02x".format(it) }
+    private fun fingerprint(value: Any): String = Sha256.hex(mapper.writeValueAsBytes(value))
 
     private fun validateText(block: () -> String): String = try {
         block()

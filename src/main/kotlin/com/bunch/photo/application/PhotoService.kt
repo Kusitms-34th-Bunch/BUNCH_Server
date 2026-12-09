@@ -40,6 +40,7 @@ import com.bunch.photo.api.dto.PhotoListItem
 import com.bunch.photo.api.dto.PhotoListResponse
 import com.bunch.photo.api.dto.PhotoUndatedItem
 import com.bunch.photo.api.dto.PhotoUndatedResponse
+import com.bunch.global.common.Sha256
 import jakarta.persistence.EntityManager
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
@@ -51,10 +52,8 @@ import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.multipart.MultipartFile
-import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDate
-import java.util.HexFormat
 import java.util.UUID
 
 /**
@@ -324,8 +323,7 @@ class PhotoService(
         }
     }
 
-    private fun sha256Hex(bytes: ByteArray): String =
-        HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
+    private fun sha256Hex(bytes: ByteArray): String = Sha256.hex(bytes)
 
     // ---- List ----
 

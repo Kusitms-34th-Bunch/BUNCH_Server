@@ -14,6 +14,7 @@ import com.bunch.bunch.api.dto.BunchDepartureResponse
 import com.bunch.bundle.domain.BundlePhotoRepository
 import com.bunch.bundle.domain.BundleRepository
 import com.bunch.bundle.application.BundleRealtimeService
+import com.bunch.global.common.Sha256
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.image.application.ImageAssetService
@@ -27,7 +28,6 @@ import com.bunch.photo.application.PhotoService
 import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.security.MessageDigest
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -265,12 +265,7 @@ class BunchDeletionService(
         }
     }
 
-    private fun fingerprint(vararg values: Any): String = MessageDigest.getInstance("SHA-256")
-        .digest(values.joinToString("") { value ->
-            val normalized = value.toString()
-            "${normalized.length}:$normalized"
-        }.toByteArray(Charsets.UTF_8))
-        .joinToString("") { byte -> "%02x".format(byte) }
+    private fun fingerprint(vararg values: Any): String = Sha256.lengthPrefixed(*values)
 
     private fun fail(code: ErrorCode, detail: Any? = null): Nothing =
         throw BusinessException(code, detail)

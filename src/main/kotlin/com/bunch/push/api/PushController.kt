@@ -3,7 +3,7 @@ package com.bunch.push.api
 import com.bunch.global.common.ApiResponse
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
-import com.bunch.global.security.JwtSessionDetails
+import com.bunch.global.security.requireSessionId
 import com.bunch.push.api.dto.PushDeviceRegistrationRequest
 import com.bunch.push.api.dto.PushPreferencePatchRequest
 import com.bunch.push.application.PushDeviceService
@@ -56,7 +56,6 @@ class PushController(
             ?: throw BusinessException(ErrorCode.UNAUTHORIZED)
 
     private fun sessionId(authentication: Authentication): UUID =
-        (authentication.details as? JwtSessionDetails)?.sessionId?.let {
-            runCatching { UUID.fromString(it) }.getOrNull()
-        } ?: throw BusinessException(ErrorCode.UNAUTHORIZED)
+        runCatching { UUID.fromString(authentication.requireSessionId()) }.getOrNull()
+            ?: throw BusinessException(ErrorCode.UNAUTHORIZED)
 }

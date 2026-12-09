@@ -15,7 +15,7 @@ import com.bunch.bundle.application.BundleAccessService
 import com.bunch.bundle.application.BundleRealtimeService
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
-import com.bunch.global.security.JwtSessionDetails
+import com.bunch.global.security.requireSessionId
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.messaging.handler.annotation.DestinationVariable
 import org.springframework.messaging.handler.annotation.MessageMapping
@@ -97,8 +97,7 @@ class BundleSocketController(
         val memberId = authentication.principal.toString().toLongOrNull()
             ?.takeIf { it > 0 }
             ?: fail(ErrorCode.UNAUTHORIZED)
-        val sessionId = (authentication.details as? JwtSessionDetails)?.sessionId
-            ?: fail(ErrorCode.UNAUTHORIZED)
+        val sessionId = authentication.requireSessionId()
         return BundleActor(memberId, sessionId)
     }
 

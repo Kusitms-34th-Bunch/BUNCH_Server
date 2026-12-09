@@ -7,13 +7,13 @@ import com.bunch.bundle.domain.BundlePhotoOrderMarkRepository
 import com.bunch.bundle.domain.BundlePhotoRepository
 import com.bunch.bundle.domain.BundleRequest
 import com.bunch.bundle.domain.BundleRequestRepository
+import com.bunch.global.common.Sha256
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.nio.charset.StandardCharsets.UTF_8
-import java.security.MessageDigest
 import java.util.UUID
 
 @Service
@@ -151,9 +151,7 @@ class BundlePhotoOrderService(
         ))
 
     private fun fingerprint(bundleId: Long, photoId: Long, previousId: Long?, nextId: Long?): String =
-        MessageDigest.getInstance("SHA-256")
-            .digest("$bundleId:$photoId:$previousId:$nextId".toByteArray(UTF_8))
-            .joinToString("") { "%02x".format(it) }
+        Sha256.hex("$bundleId:$photoId:$previousId:$nextId")
 
     private fun fail(code: ErrorCode): Nothing = throw BusinessException(code)
 

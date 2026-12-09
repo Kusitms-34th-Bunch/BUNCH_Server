@@ -15,6 +15,7 @@ import com.bunch.bunch.domain.Visibility
 import com.bunch.bunch.api.dto.BunchProfileRequest
 import com.bunch.bunch.api.dto.BunchProfileResponse
 import com.bunch.global.common.ProfileText
+import com.bunch.global.common.Sha256
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.global.image.ProfileImageStorage
@@ -192,15 +193,14 @@ class BunchProfileService(
         } else {
             "-"
         }
-        val fingerprintInput = listOf(
+        val fingerprint = Sha256.lengthPrefixed(
             name,
             introduction,
             request.visibility.name,
             request.imageAction.name,
-            request.expectedProfileVersion.toString(),
+            request.expectedProfileVersion,
             imageHash
-        ).joinToString("") { "${it.length}:$it" }
-        val fingerprint = digest(fingerprintInput.toByteArray(Charsets.UTF_8))
+        )
         return Input(
             name = name,
             introduction = introduction,
@@ -225,7 +225,7 @@ class BunchProfileService(
             }
         }
         if (total == 0) fail(ErrorCode.INVALID_INPUT)
-        return hash.digest().joinToString("") { "%02x".format(it) }
+        return Sha256.toHex(hash.digest())
     }
 
     private fun preflight(
@@ -329,10 +329,6 @@ class BunchProfileService(
         bunchId = (result["bunchId"] as? Number)?.toLong() ?: fail(ErrorCode.INTERNAL_ERROR),
         profileVersion = (result["profileVersion"] as? Number)?.toLong() ?: fail(ErrorCode.INTERNAL_ERROR)
     )
-
-    private fun digest(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
-        .digest(bytes)
-        .joinToString("") { "%02x".format(it) }
 
     private fun fail(code: ErrorCode, detail: Any? = null): Nothing = throw BusinessException(code, detail)
 

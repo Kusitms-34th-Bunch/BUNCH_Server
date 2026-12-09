@@ -16,6 +16,7 @@ import com.bunch.feed.api.dto.FeedFollowingCaughtUpItem
 import com.bunch.feed.api.dto.FeedItem
 import com.bunch.feed.api.dto.FeedPhoto
 import com.bunch.feed.api.dto.FeedResponse
+import com.bunch.global.common.Sha256
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.social.application.SocialCommentService
@@ -24,7 +25,6 @@ import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
-import java.security.MessageDigest
 import java.time.Clock
 import java.time.temporal.ChronoUnit
 
@@ -163,7 +163,5 @@ class FeedService(
         }
     }
 
-    private fun fingerprint(values: List<String>): String = MessageDigest.getInstance("SHA-256")
-        .digest(values.joinToString("\n").toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it) }
+    private fun fingerprint(values: List<String>): String = Sha256.joined("\n", values)
 }

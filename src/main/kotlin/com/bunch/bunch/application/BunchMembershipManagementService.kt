@@ -18,6 +18,7 @@ import com.bunch.bunch.api.dto.MembershipMutationResult
 import com.bunch.bunch.api.dto.MembershipsResponse
 import com.bunch.bunch.api.dto.OwnerTransferRequest
 import com.bunch.bunch.api.dto.toMyMembershipResponse
+import com.bunch.global.common.Sha256
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.member.domain.MemberRepository
@@ -31,7 +32,6 @@ import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
-import java.security.MessageDigest
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -365,9 +365,7 @@ class BunchMembershipManagementService(
             .requireCompleted()
     }
 
-    private fun fingerprint(vararg values: Any): String = MessageDigest.getInstance("SHA-256")
-        .digest(values.joinToString("|").toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it) }
+    private fun fingerprint(vararg values: Any): String = Sha256.joined("|", values.asList())
 
     private fun fail(errorCode: ErrorCode): Nothing = throw BusinessException(errorCode)
 }

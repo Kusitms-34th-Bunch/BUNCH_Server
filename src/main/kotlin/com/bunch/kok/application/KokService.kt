@@ -22,7 +22,7 @@ import com.bunch.kok.api.dto.KokCardResponse
 import com.bunch.kok.api.dto.KokMemberResponse
 import com.bunch.kok.api.dto.KokCursor
 import com.bunch.kok.api.dto.KoksResponse
-import com.fasterxml.jackson.databind.ObjectMapper
+import com.bunch.global.common.JsonCursorCodec
 import jakarta.persistence.EntityManager
 import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
@@ -32,7 +32,6 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.Instant
 import java.time.temporal.ChronoUnit
-import java.util.Base64
 
 @Service
 class KokService(
@@ -46,7 +45,7 @@ class KokService(
     private val entityManager: EntityManager,
     private val memberships: BunchMembershipRepository,
     private val notices: BunchAccessNoticeRepository,
-    private val mapper: ObjectMapper,
+    private val cursors: JsonCursorCodec,
     private val clock: Clock
 ) {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -132,16 +131,10 @@ class KokService(
         }
     }
 
-    private fun encodeCursor(cursor: KokCursor): String = Base64.getUrlEncoder().withoutPadding()
-        .encodeToString(mapper.writeValueAsBytes(cursor))
+    private fun encodeCursor(cursor: KokCursor): String = cursors.encode(cursor)
 
     private fun decodeCursor(token: String, userId: Long, bunchId: Long, memberId: Long?): KokCursor {
-        val decoded = try {
-            if (token.isBlank() || token.length > 2048) fail(ErrorCode.INVALID_INPUT)
-            mapper.readValue(Base64.getUrlDecoder().decode(token), KokCursor::class.java)
-        } catch (_: Exception) {
-            fail(ErrorCode.INVALID_INPUT)
-        }
+        val decoded = cursors.decode(token, 2048, KokCursor::class.java)
         if (decoded.version != 1 || decoded.userId != userId || decoded.bunchId != bunchId ||
             decoded.memberId != memberId || decoded.id <= 0 ||
             decoded.pinnedAt < Instant.parse("0001-01-15T00:00:00Z") || decoded.pinnedAt > clock.instant() ||
