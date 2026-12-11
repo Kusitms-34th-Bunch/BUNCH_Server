@@ -36,7 +36,7 @@
 | **공동 사진함 · 추천** | `photo`, `recommendation`, `image` | 파일 해시/이미지 지문 기반 중복 사진 병합(공동 업로더 목록), 날짜/위치 기반 번들 후보·조합 추천, WebP 변환 및 R2 공용 `image_assets` 참조 보호 |
 | **실시간 공동 편집** | `bundle` | REST + WebSocket/STOMP(`/ws`) 기반 공동 Draft 편집, Automerge 제목 CRDT, 비독점 presence(`BEGIN`/`END`/`TYPE`), 사진 픽, `Idempotency-Key` 멱등성 |
 | **피드 · 소셜 · 장소 · 콕** | `feed`, `social`, `place`, `kok` | Keyset 커서 기반 공개 피드, 번치 단위 팔로우·좋아요·신고·차단, 개인+번치 배지 댓글/답글, 번들 위치·장소 콕(`pinned_places`), 광고 노출 |
-| **알림 · 푸시 · 비동기** | `notification`, `global/job` | 앱 내 알림 및 APNs HTTP/2 푸시(딥링크 포함), 외부 큐 없이 DB 기반 `async_jobs` 점유·재시도 워커로 후처리 및 푸시 복구 |
+| **알림 · 푸시 · 비동기** | `notification`, `push`, `global/job` | 앱 내 알림 및 APNs HTTP/2 푸시(딥링크 포함), 외부 큐 없이 DB 기반 `async_jobs` 점유·재시도 워커로 후처리 및 푸시 복구 |
 | **운영 관리 · 안전** | `admin`, `report`, `global` | 관리자 인증·신고 접수/조치·번치/회원 이용 정지 및 푸시 알림, 불변 금칙어 사전 검사(`profanity`) |
 
 ---
@@ -90,7 +90,7 @@ PostgreSQL 16 + Flyway 마이그레이션(`V1`~`V70`)과 JPA `validate` 전략�
 
 ## 프로젝트 구조
 
-루트 단일 Gradle 모듈(`com.bunch`) 구조로, 기능 도메인은 `controller / service / domain / dto` 계층을 따르고 공통 기술 처리는 `global`에 둡니다.
+루트 단일 Gradle 모듈(`com.bunch`) 구조로, 기능 도메인은 `api / api.dto / application / domain / infra` 계층을 따르고 공통 기술 처리는 `global`에 둡니다.
 
 ```text
 BUNCH_Server/
@@ -116,13 +116,14 @@ BUNCH_Server/
     │   ├── bundle/                 # 번들 생성 · STOMP/CRDT 공동 편집 · 픽 · 발행
     │   ├── place/                  # 번들 장소 · 장소 검색
     │   ├── kok/                    # 장소 콕 · 스팟 조회 및 지표
-    │   ├── feed/                   # 공개 피드 · 광고 · 운영 숨김
-    │   ├── social/                 # 팔로우 · 좋아요 · 댓글 · 신고 · 차단
+    │   ├── feed/                   # 공개 피드 · 광고 · 스팟 지표
+    │   ├── social/                 # 팔로우 · 좋아요 · 댓글 · 신고 · 차단 · 피드 접근/숨김
     │   ├── report/                 # 신고 스냅샷 및 처리 내역
     │   ├── admin/                  # 관리자 인증 · 신고 조치 · 이용 정지 관리
-    │   ├── notification/           # 앱 내 알림 · 푸시 기기/설정/전송 작업
-    │   ├── image/                  # 공용 이미지 자산 · R2 저장/WebP · 커밋 후 정리
-    │   └── global/                 # config / security / oidc / redis / job / profanity 등
+    │   ├── notification/           # 앱 내 알림 · 리마인드·보존 정책
+    │   ├── push/                   # APNs 푸시 기기·설정·전송 워커
+    │   ├── image/                  # 공용 이미지 자산 · 커밋 후 정리
+    │   └── global/                 # config / security / oidc / redis / image / job / profanity 등
     ├── main/resources/
     │   ├── db/migration/           # Flyway SQL (V1 ~ V70)
     │   └── profanity/              # 번들 기본 금칙어 사전 및 SOURCES.md

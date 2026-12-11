@@ -4,7 +4,7 @@ import com.bunch.admin.domain.AdminAccount
 import com.bunch.admin.domain.AdminAccountRepository
 import com.bunch.bunch.BunchIntegrationSupport
 import com.bunch.feed.domain.SpotPeriod
-import com.bunch.feed.service.AdvertisementService
+import com.bunch.feed.application.AdvertisementService
 import com.bunch.global.exception.ErrorCode
 import com.bunch.global.image.R2ObjectStorage
 import com.bunch.global.redis.AdminSessionRedisRepository

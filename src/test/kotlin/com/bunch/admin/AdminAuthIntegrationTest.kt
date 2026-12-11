@@ -2,7 +2,7 @@ package com.bunch.admin
 
 import com.bunch.admin.domain.AdminAccount
 import com.bunch.admin.domain.AdminAccountRepository
-import com.bunch.admin.service.AdminAccountBootstrap
+import com.bunch.admin.infra.AdminAccountBootstrap
 import com.bunch.global.config.AdminSecurityConfig
 import com.bunch.global.exception.ErrorCode
 import com.bunch.global.redis.AdminSessionRedisRepository

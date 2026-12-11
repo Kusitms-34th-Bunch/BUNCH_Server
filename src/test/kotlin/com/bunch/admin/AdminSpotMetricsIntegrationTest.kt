@@ -4,13 +4,13 @@ import com.bunch.admin.domain.AdminAccount
 import com.bunch.admin.domain.AdminAccountRepository
 import com.bunch.bunch.BunchIntegrationSupport
 import com.bunch.feed.domain.SpotPeriod
-import com.bunch.feed.service.AdvertisementService
-import com.bunch.feed.service.SpotMetricsScheduler
+import com.bunch.feed.application.AdvertisementService
+import com.bunch.feed.infra.SpotMetricsScheduler
 import com.bunch.global.redis.AdminSessionRedisRepository
 import com.bunch.global.redis.RefreshTokenRepository
 import com.bunch.global.security.AdminTokens
 import com.bunch.global.security.TokenProvider
-import com.bunch.kok.service.KokService
+import com.bunch.kok.application.KokService
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.assertj.core.api.Assertions.assertThat
