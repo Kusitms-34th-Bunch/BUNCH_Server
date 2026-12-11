@@ -3,17 +3,21 @@ package com.bunch.feed.application
 import com.bunch.feed.domain.FeedSegment
 import com.bunch.feed.api.dto.FeedCursor
 import com.bunch.social.application.FeedViewer
+import com.bunch.global.common.JsonCursorCodec
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.fasterxml.jackson.databind.ObjectMapper
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
 import java.time.Instant
-import java.util.Base64
 
 @Component
-class FeedCursorCodec(private val mapper: ObjectMapper) {
-    fun encode(cursor: FeedCursor): String = Base64.getUrlEncoder().withoutPadding()
-        .encodeToString(mapper.writeValueAsBytes(cursor))
+class FeedCursorCodec @Autowired constructor(
+    private val cursors: JsonCursorCodec
+) {
+    constructor(mapper: ObjectMapper) : this(JsonCursorCodec(mapper))
+
+    fun encode(cursor: FeedCursor): String = cursors.encode(cursor)
 
     fun decode(
         token: String,
@@ -22,13 +26,7 @@ class FeedCursorCodec(private val mapper: ObjectMapper) {
         followingContext: String,
         now: Instant
     ): FeedCursor {
-        val cursor = try {
-            if (token.isBlank() || token.length > 4096) invalid()
-            val bytes = Base64.getUrlDecoder().decode(token)
-            mapper.readValue(bytes, FeedCursor::class.java)
-        } catch (_: Exception) {
-            invalid()
-        }
+        val cursor = cursors.decode(token, 4096, FeedCursor::class.java)
         if (cursor.version != 1 || cursor.viewerId != viewer.memberId ||
             cursor.anchorTime < EARLIEST || cursor.anchorTime > now ||
             cursor.bundleCount <= 0 || cursor.bundleCount > Long.MAX_VALUE - 50 ||

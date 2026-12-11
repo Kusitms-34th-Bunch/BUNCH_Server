@@ -2,7 +2,7 @@ package com.bunch.bundle.infra.websocket
 
 import com.bunch.bundle.api.dto.BundleActor
 import com.bunch.global.redis.RefreshTokenRepository
-import com.bunch.global.security.JwtSessionDetails
+import com.bunch.global.security.sessionIdOrNull
 import com.bunch.global.security.TokenProvider
 import com.bunch.member.application.MemberSuspensionGuard
 import org.springframework.http.HttpHeaders
@@ -53,7 +53,7 @@ class BundleRealtimeAuthInterceptor(
         } catch (_: RuntimeException) {
             return null
         }
-        val authSessionId = (authentication.details as? JwtSessionDetails)?.sessionId ?: return null
+        val authSessionId = authentication.sessionIdOrNull() ?: return null
         val memberId = authentication.principal.toString().toLongOrNull()?.takeIf { it > 0 } ?: return null
         if (!usable(authSessionId, memberId) || !registry.bind(connectionId, BundleActor(memberId, authSessionId))) {
             return null
@@ -74,7 +74,7 @@ class BundleRealtimeAuthInterceptor(
         val identity = registry.identity(connectionId) ?: return null
         val authentication = accessor.user as? Authentication ?: return null
         val memberId = authentication.principal.toString().toLongOrNull() ?: return null
-        val authSessionId = (authentication.details as? JwtSessionDetails)?.sessionId ?: return null
+        val authSessionId = authentication.sessionIdOrNull() ?: return null
         if (memberId != identity.memberId || authSessionId != identity.sessionId) return null
         if (!usable(identity.sessionId, identity.memberId)) {
             registry.remove(connectionId)

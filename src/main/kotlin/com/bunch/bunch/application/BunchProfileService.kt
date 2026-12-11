@@ -2,8 +2,6 @@ package com.bunch.bunch.application
 
 import com.bunch.bunch.domain.Bunch
 import com.bunch.bunch.domain.BunchActionOperation
-import com.bunch.bunch.domain.BunchActionRequest
-import com.bunch.bunch.domain.BunchActionRequestRepository
 import com.bunch.social.domain.BunchFollowRepository
 import com.bunch.social.domain.BunchFollowStatus
 import com.bunch.bunch.domain.BunchMembership
@@ -15,6 +13,7 @@ import com.bunch.bunch.domain.Visibility
 import com.bunch.bunch.api.dto.BunchProfileRequest
 import com.bunch.bunch.api.dto.BunchProfileResponse
 import com.bunch.global.common.ProfileText
+import com.bunch.global.common.Sha256
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.global.image.ProfileImageStorage
@@ -48,7 +47,7 @@ class BunchProfileService(
     private val bunches: BunchRepository,
     private val memberships: BunchMembershipRepository,
     private val members: MemberRepository,
-    private val actionRequests: BunchActionRequestRepository,
+    private val actions: BunchActionSupport,
     private val follows: BunchFollowRepository,
     private val notifications: NotificationRepository,
     private val notificationWriter: NotificationWriter,
@@ -82,19 +81,15 @@ class BunchProfileService(
             val transactionResult = transactions.execute {
                 val now = clock.instant()
                 val context = lockOwner(memberId, bunchId)
-                val previous = actionRequests.findByMemberIdAndBunchIdAndOperationAndRequestKey(
-                    memberId,
-                    bunchId,
-                    BunchActionOperation.PROFILE,
-                    requestKey
-                )
-                if (previous != null) {
-                    if (now.isBefore(previous.expiresAt)) {
-                        if (previous.fingerprint != input.fingerprint) fail(ErrorCode.IDEMPOTENCY_CONFLICT)
-                        return@execute TransactionResult(responseFrom(previous.result), false)
-                    }
-                    actionRequests.delete(previous)
-                    actionRequests.flush()
+                actions.findOrPurgeExpiredEntry(
+                    memberId = memberId,
+                    bunchId = bunchId,
+                    operation = BunchActionOperation.PROFILE,
+                    requestKey = requestKey,
+                    fingerprint = input.fingerprint,
+                    now = now
+                )?.let { previous ->
+                    return@execute TransactionResult(responseFrom(previous.result), false)
                 }
 
                 if (context.bunch.profileVersion != input.expectedProfileVersion) {
@@ -136,21 +131,19 @@ class BunchProfileService(
                 }
 
                 val response = BunchProfileResponse(context.bunch.id, context.bunch.profileVersion)
-                actionRequests.saveAndFlush(
-                    BunchActionRequest(
-                        memberId = memberId,
-                        bunchId = bunchId,
-                        actorMembershipId = context.membership.id,
-                        operation = BunchActionOperation.PROFILE,
-                        requestKey = requestKey,
-                        fingerprint = input.fingerprint,
-                        result = mapOf(
-                            "bunchId" to response.bunchId,
-                            "profileVersion" to response.profileVersion
-                        ),
-                        createdAt = now,
-                        expiresAt = now.plus(IDEMPOTENCY_RETENTION)
-                    )
+                actions.record(
+                    memberId = memberId,
+                    bunchId = bunchId,
+                    actorMembershipId = context.membership.id,
+                    operation = BunchActionOperation.PROFILE,
+                    requestKey = requestKey,
+                    fingerprint = input.fingerprint,
+                    result = mapOf(
+                        "bunchId" to response.bunchId,
+                        "profileVersion" to response.profileVersion
+                    ),
+                    now = now,
+                    retention = IDEMPOTENCY_RETENTION
                 )
                 bunches.flush()
                 TransactionResult(
@@ -192,15 +185,14 @@ class BunchProfileService(
         } else {
             "-"
         }
-        val fingerprintInput = listOf(
+        val fingerprint = Sha256.lengthPrefixed(
             name,
             introduction,
             request.visibility.name,
             request.imageAction.name,
-            request.expectedProfileVersion.toString(),
+            request.expectedProfileVersion,
             imageHash
-        ).joinToString("") { "${it.length}:$it" }
-        val fingerprint = digest(fingerprintInput.toByteArray(Charsets.UTF_8))
+        )
         return Input(
             name = name,
             introduction = introduction,
@@ -225,7 +217,7 @@ class BunchProfileService(
             }
         }
         if (total == 0) fail(ErrorCode.INVALID_INPUT)
-        return hash.digest().joinToString("") { "%02x".format(it) }
+        return Sha256.toHex(hash.digest())
     }
 
     private fun preflight(
@@ -236,19 +228,15 @@ class BunchProfileService(
     ): BunchProfileResponse? = transactions.execute {
         val now = clock.instant()
         val context = lockOwner(memberId, bunchId)
-        val previous = actionRequests.findByMemberIdAndBunchIdAndOperationAndRequestKey(
-            memberId,
-            bunchId,
-            BunchActionOperation.PROFILE,
-            requestKey
-        )
-        if (previous != null) {
-            if (now.isBefore(previous.expiresAt)) {
-                if (previous.fingerprint != input.fingerprint) fail(ErrorCode.IDEMPOTENCY_CONFLICT)
-                return@execute responseFrom(previous.result)
-            }
-            actionRequests.delete(previous)
-            actionRequests.flush()
+        actions.findOrPurgeExpiredEntry(
+            memberId = memberId,
+            bunchId = bunchId,
+            operation = BunchActionOperation.PROFILE,
+            requestKey = requestKey,
+            fingerprint = input.fingerprint,
+            now = now
+        )?.let { previous ->
+            return@execute responseFrom(previous.result)
         }
         if (context.bunch.profileVersion != input.expectedProfileVersion) {
             fail(
@@ -329,10 +317,6 @@ class BunchProfileService(
         bunchId = (result["bunchId"] as? Number)?.toLong() ?: fail(ErrorCode.INTERNAL_ERROR),
         profileVersion = (result["profileVersion"] as? Number)?.toLong() ?: fail(ErrorCode.INTERNAL_ERROR)
     )
-
-    private fun digest(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
-        .digest(bytes)
-        .joinToString("") { "%02x".format(it) }
 
     private fun fail(code: ErrorCode, detail: Any? = null): Nothing = throw BusinessException(code, detail)
 

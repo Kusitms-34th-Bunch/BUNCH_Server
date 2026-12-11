@@ -4,6 +4,7 @@ import com.bunch.global.image.ImageUrls
 import com.bunch.bunch.domain.*
 import com.bunch.bunch.api.dto.*
 import com.bunch.global.common.ProfileText
+import com.bunch.global.common.Sha256
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.global.image.ProfileImageStorage
@@ -17,7 +18,6 @@ import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.multipart.MultipartFile
-import java.security.MessageDigest
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -68,7 +68,7 @@ class BunchService(
         val name = ProfileText.name(request.name)
         val introduction = ProfileText.introduction(request.introduction)
         val fields = mapOf("name" to name, "introduction" to introduction)
-        val fingerprint = fingerprint(name, introduction, request.visibility.name, request.characterType.name)
+        val fingerprint = Sha256.lengthPrefixed(name, introduction, request.visibility.name, request.characterType.name)
         val now = Instant.now()
 
         bunches.findByCreatedByAndCreationRequestKey(userId, key)?.let { previous ->
@@ -184,12 +184,6 @@ class BunchService(
         if (!bunches.existsById(bunchId)) fail(ErrorCode.RESOURCE_NOT_FOUND)
         fail(ErrorCode.FORBIDDEN)
     }
-
-    private fun fingerprint(vararg values: String): String = MessageDigest.getInstance("SHA-256")
-        .digest(
-            values.joinToString("") { "${it.length}:$it" }.toByteArray(Charsets.UTF_8)
-        )
-        .joinToString("") { "%02x".format(it) }
 
     private fun fail(code: ErrorCode): Nothing = throw BusinessException(code)
 }

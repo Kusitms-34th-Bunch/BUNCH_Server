@@ -3,8 +3,6 @@ package com.bunch.bunch.application
 import com.bunch.global.image.ImageUrls
 import com.bunch.bunch.domain.Bunch
 import com.bunch.bunch.domain.BunchActionOperation
-import com.bunch.bunch.domain.BunchActionRequest
-import com.bunch.bunch.domain.BunchActionRequestRepository
 import com.bunch.bunch.domain.BunchMembership
 import com.bunch.bunch.domain.BunchMembershipRepository
 import com.bunch.bunch.domain.BunchRepository
@@ -18,6 +16,7 @@ import com.bunch.bunch.api.dto.MembershipMutationResult
 import com.bunch.bunch.api.dto.MembershipsResponse
 import com.bunch.bunch.api.dto.OwnerTransferRequest
 import com.bunch.bunch.api.dto.toMyMembershipResponse
+import com.bunch.global.common.Sha256
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.member.domain.MemberRepository
@@ -31,9 +30,7 @@ import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
-import java.security.MessageDigest
 import java.time.Clock
-import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
@@ -42,7 +39,7 @@ class BunchMembershipManagementService(
     private val imageUrls: ImageUrls,
     private val bunches: BunchRepository,
     private val memberships: BunchMembershipRepository,
-    private val actionRequests: BunchActionRequestRepository,
+    private val actions: BunchActionSupport,
     private val members: MemberRepository,
     private val notifications: NotificationRepository,
     private val pushJobs: PushJobWriter,
@@ -89,7 +86,7 @@ class BunchMembershipManagementService(
         validatePositiveId(request.actorMembershipId)
         val bunch = lockContext(userId, bunchId)
         validateVersionInput(request.expectedMembershipVersion)
-        val actor = requireActor(bunch, userId, request.actorMembershipId)
+        val actor = actions.requireActiveActor(bunch, userId, request.actorMembershipId)
         val target = requireTarget(bunch, targetMembershipId)
 
         requireOwner(actor)
@@ -147,37 +144,32 @@ class BunchMembershipManagementService(
         validateVersionInput(request.expectedMembershipVersion)
         requireCompleted(userId)
         val now = clock.instant()
-        actionRequests.deleteExpiredByBunchId(bunchId, now)
-        actionRequests.flush()
+        actions.purgeExpiredForBunch(bunchId, now)
         val fingerprint = fingerprint(
             request.actorMembershipId,
             request.expectedMembershipVersion,
             request.targetMembershipId
         )
-        actionRequests.findActiveByMemberIdAndBunchIdAndOperationAndRequestKey(
+        actions.findActive(
             memberId = userId,
             bunchId = bunchId,
             operation = BunchActionOperation.OWNER_TRANSFER,
             requestKey = requestKey,
+            fingerprint = fingerprint,
             now = now
-        )?.let { previous ->
-            if (previous.fingerprint != fingerprint) fail(ErrorCode.IDEMPOTENCY_CONFLICT)
-            return mutationResultFrom(previous.result)
-        }
+        )?.let { return mutationResultFrom(it.result) }
 
         val bunch = lockContext(userId, bunchId)
-        actionRequests.findActiveByMemberIdAndBunchIdAndOperationAndRequestKey(
+        actions.findActive(
             memberId = userId,
             bunchId = bunchId,
             operation = BunchActionOperation.OWNER_TRANSFER,
             requestKey = requestKey,
+            fingerprint = fingerprint,
             now = now
-        )?.let { previous ->
-            if (previous.fingerprint != fingerprint) fail(ErrorCode.IDEMPOTENCY_CONFLICT)
-            return mutationResultFrom(previous.result)
-        }
+        )?.let { return mutationResultFrom(it.result) }
 
-        val actor = requireActor(bunch, userId, request.actorMembershipId)
+        val actor = actions.requireActiveActor(bunch, userId, request.actorMembershipId)
         val target = requireTarget(bunch, request.targetMembershipId)
         requireOwner(actor)
         requireSingleOwner(bunch)
@@ -193,18 +185,15 @@ class BunchMembershipManagementService(
         memberships.flush()
 
         val result = mutationResult(bunch, listOf(actor.id, target.id))
-        actionRequests.saveAndFlush(
-            BunchActionRequest(
-                memberId = userId,
-                bunchId = bunchId,
-                actorMembershipId = actor.id,
-                operation = BunchActionOperation.OWNER_TRANSFER,
-                requestKey = requestKey,
-                fingerprint = fingerprint,
-                result = resultMap(result),
-                createdAt = now,
-                expiresAt = now.plus(Duration.ofDays(30))
-            )
+        actions.record(
+            memberId = userId,
+            bunchId = bunchId,
+            actorMembershipId = actor.id,
+            operation = BunchActionOperation.OWNER_TRANSFER,
+            requestKey = requestKey,
+            fingerprint = fingerprint,
+            result = resultMap(result),
+            now = now
         )
         writeRoleNotification(
             bunch = bunch,
@@ -243,23 +232,6 @@ class BunchMembershipManagementService(
     private fun lockContext(userId: Long, bunchId: Long): Bunch {
         members.findLockedById(userId)?.requireCompleted() ?: fail(ErrorCode.USER_NOT_FOUND)
         return bunches.findLocked(bunchId) ?: fail(ErrorCode.RESOURCE_NOT_FOUND)
-    }
-
-    private fun requireActor(
-        bunch: Bunch,
-        userId: Long,
-        actorMembershipId: Long
-    ): BunchMembership {
-        val actor = memberships.findById(actorMembershipId).orElse(null)
-        if (
-            actor == null ||
-            actor.bunch.id != bunch.id ||
-            actor.member.id != userId ||
-            actor.status != MembershipStatus.ACTIVE
-        ) {
-            fail(ErrorCode.FORBIDDEN)
-        }
-        return actor
     }
 
     private fun requireTarget(bunch: Bunch, targetMembershipId: Long): BunchMembership {
@@ -365,9 +337,7 @@ class BunchMembershipManagementService(
             .requireCompleted()
     }
 
-    private fun fingerprint(vararg values: Any): String = MessageDigest.getInstance("SHA-256")
-        .digest(values.joinToString("|").toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it) }
+    private fun fingerprint(vararg values: Any): String = Sha256.joined("|", values.asList())
 
     private fun fail(errorCode: ErrorCode): Nothing = throw BusinessException(errorCode)
 }

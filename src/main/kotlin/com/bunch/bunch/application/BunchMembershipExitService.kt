@@ -2,8 +2,6 @@ package com.bunch.bunch.application
 
 import com.bunch.bunch.domain.Bunch
 import com.bunch.bunch.domain.BunchActionOperation
-import com.bunch.bunch.domain.BunchActionRequest
-import com.bunch.bunch.domain.BunchActionRequestRepository
 import com.bunch.bunch.domain.BunchMembership
 import com.bunch.bunch.domain.BunchMembershipRepository
 import com.bunch.bunch.domain.BunchRepository
@@ -14,6 +12,7 @@ import com.bunch.bunch.api.dto.BunchMembershipExitRequest
 import com.bunch.bunch.api.dto.BunchRemovalRequest
 import com.bunch.bunch.api.dto.BunchRemovalResponse
 import com.bunch.bundle.application.BundleService
+import com.bunch.global.common.Sha256
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.member.domain.Member
@@ -26,7 +25,6 @@ import com.bunch.notification.domain.NotificationTarget
 import com.bunch.photo.application.PhotoService
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.security.MessageDigest
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -36,7 +34,7 @@ import java.util.UUID
 class BunchMembershipExitService(
     private val bunches: BunchRepository,
     private val memberships: BunchMembershipRepository,
-    private val actionRequests: BunchActionRequestRepository,
+    private val actions: BunchActionSupport,
     private val members: MemberRepository,
     private val invitations: InvitationService,
     private val bundles: BundleService,
@@ -63,7 +61,7 @@ class BunchMembershipExitService(
         )
         replayLeave(userId, bunch, requestKey, fingerprint)?.let { return it }
 
-        val actor = requireActor(bunch, userId, request.actorMembershipId)
+        val actor = actions.requireActiveActor(bunch, userId, request.actorMembershipId)
         requireCurrentVersion(bunch, request.expectedMembershipVersion)
         val now = clock.instant()
         val successor = validateSuccessor(bunch, actor, request.successorMembershipId)
@@ -89,18 +87,16 @@ class BunchMembershipExitService(
             outcome = "LEFT",
             defaultBunchId = defaultBunchId
         )
-        actionRequests.saveAndFlush(
-            BunchActionRequest(
-                memberId = userId,
-                bunchId = bunch.id,
-                actorMembershipId = actor.id,
-                operation = BunchActionOperation.LEAVE,
-                requestKey = requestKey,
-                fingerprint = fingerprint,
-                result = resultMap(result),
-                createdAt = now,
-                expiresAt = now.plus(ACTION_REQUEST_RETENTION)
-            )
+        actions.record(
+            memberId = userId,
+            bunchId = bunch.id,
+            actorMembershipId = actor.id,
+            operation = BunchActionOperation.LEAVE,
+            requestKey = requestKey,
+            fingerprint = fingerprint,
+            result = resultMap(result),
+            now = now,
+            retention = ACTION_REQUEST_RETENTION
         )
         if (successor != null) {
             notifications.ownerTransferred(
@@ -129,7 +125,7 @@ class BunchMembershipExitService(
         actorMember.requireCompleted()
         val bunch = lockBunch(bunchId)
         validateVersionInput(request.expectedMembershipVersion)
-        val actor = requireActor(bunch, userId, request.actorMembershipId)
+        val actor = actions.requireActiveActor(bunch, userId, request.actorMembershipId)
         val target = memberships.findByIdAndBunchId(targetMembershipId, bunchId)
             ?: fail(ErrorCode.RESOURCE_NOT_FOUND)
 
@@ -183,22 +179,6 @@ class BunchMembershipExitService(
     private fun lockBunch(bunchId: Long): Bunch =
         bunches.findLocked(bunchId) ?: fail(ErrorCode.RESOURCE_NOT_FOUND)
 
-    private fun requireActor(
-        bunch: Bunch,
-        userId: Long,
-        actorMembershipId: Long
-    ): BunchMembership {
-        val actor = memberships.findByIdAndBunchId(actorMembershipId, bunch.id)
-        if (
-            actor == null ||
-            actor.member.id != userId ||
-            actor.status != MembershipStatus.ACTIVE
-        ) {
-            fail(ErrorCode.FORBIDDEN)
-        }
-        return actor
-    }
-
     private fun validateSuccessor(
         bunch: Bunch,
         actor: BunchMembership,
@@ -248,19 +228,15 @@ class BunchMembershipExitService(
         requestKey: UUID,
         fingerprint: String
     ): BunchDepartureResponse? {
-        val previous = actionRequests.findByMemberIdAndBunchIdAndOperationAndRequestKey(
-            userId,
-            bunch.id,
-            BunchActionOperation.LEAVE,
-            requestKey
-        ) ?: return null
         val now = clock.instant()
-        if (!now.isBefore(previous.expiresAt)) {
-            actionRequests.delete(previous)
-            actionRequests.flush()
-            return null
-        }
-        if (previous.fingerprint != fingerprint) fail(ErrorCode.IDEMPOTENCY_CONFLICT)
+        val previous = actions.findOrPurgeExpiredEntry(
+            memberId = userId,
+            bunchId = bunch.id,
+            operation = BunchActionOperation.LEAVE,
+            requestKey = requestKey,
+            fingerprint = fingerprint,
+            now = now
+        ) ?: return null
         return departureFrom(previous.result).copy(
             defaultBunchId = updateDefaultBunch(userId, now)
         )
@@ -294,9 +270,7 @@ class BunchMembershipExitService(
         defaultBunchId = result.longValueOrNull("defaultBunchId")
     )
 
-    private fun fingerprint(vararg values: Any?): String = MessageDigest.getInstance("SHA-256")
-        .digest(values.joinToString("|") { it?.toString() ?: "null" }.toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it) }
+    private fun fingerprint(vararg values: Any?): String = Sha256.joined("|", values.asList())
 
     private fun fail(errorCode: ErrorCode): Nothing = throw BusinessException(errorCode)
 

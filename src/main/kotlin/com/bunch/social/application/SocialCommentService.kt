@@ -4,6 +4,8 @@ import com.bunch.global.image.ImageUrls
 import com.bunch.bunch.domain.BunchRepository
 import com.bunch.bundle.domain.BundleRepository
 import com.bunch.bundle.domain.BundleStatus
+import com.bunch.global.common.JsonCursorCodec
+import com.bunch.global.common.Sha256
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.global.profanity.ProfanityFilter
@@ -26,11 +28,9 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
-import java.security.MessageDigest
 import java.time.Clock
 import java.time.Instant
 import java.time.temporal.ChronoUnit
-import java.util.Base64
 import java.util.UUID
 
 @Service
@@ -44,6 +44,7 @@ class SocialCommentService(
     private val notifications: NotificationWriter,
     private val entityManager: EntityManager,
     private val mapper: ObjectMapper,
+    private val cursors: JsonCursorCodec,
     private val profanity: ProfanityFilter,
     private val clock: Clock
 ) {
@@ -192,9 +193,7 @@ class SocialCommentService(
         val hasNext = rows.size > size
         val selected = rows.take(size)
         val next = selected.lastOrNull()?.takeIf { hasNext }?.let {
-            Base64.getUrlEncoder().withoutPadding().encodeToString(
-                mapper.writeValueAsBytes(SocialCommentCursor(bundleId, parentId, current, it.createdAt, it.id))
-            )
+            cursors.encode(SocialCommentCursor(bundleId, parentId, current, it.createdAt, it.id))
         }
         val total = comments.counts(listOf(bundleId), current).singleOrNull()?.total ?: 0
         return SocialCommentPage(items(userId, current, selected), next, hasNext, total)
@@ -260,12 +259,7 @@ class SocialCommentService(
     }
 
     private fun decode(value: String, bundleId: Long, parentId: Long?, current: Long?): SocialCommentCursor {
-        if (value.length > 1024) fail(ErrorCode.INVALID_INPUT)
-        val cursor = try {
-            mapper.readValue(Base64.getUrlDecoder().decode(value), SocialCommentCursor::class.java)
-        } catch (_: Exception) {
-            fail(ErrorCode.INVALID_INPUT)
-        }
+        val cursor = cursors.decode(value, 1024, SocialCommentCursor::class.java)
         if (cursor.bundleId != bundleId || cursor.parentId != parentId || cursor.currentBunchId != current ||
             cursor.id <= 0 || cursor.createdAt < EARLIEST || cursor.createdAt > LATEST) {
             fail(ErrorCode.INVALID_INPUT)
@@ -273,9 +267,8 @@ class SocialCommentService(
         return cursor
     }
 
-    private fun fingerprint(content: String, parentId: Long?): String = MessageDigest.getInstance("SHA-256")
-        .digest(mapper.writeValueAsBytes(CreateSocialCommentRequest(content, parentId)))
-        .joinToString("") { "%02x".format(it) }
+    private fun fingerprint(content: String, parentId: Long?): String =
+        Sha256.hex(mapper.writeValueAsBytes(CreateSocialCommentRequest(content, parentId)))
 
     private fun positive(id: Long) {
         if (id <= 0) fail(ErrorCode.INVALID_INPUT)

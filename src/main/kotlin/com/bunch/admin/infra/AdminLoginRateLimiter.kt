@@ -1,11 +1,8 @@
 package com.bunch.admin.infra
 
-import com.bunch.global.exception.BusinessException
-import com.bunch.global.exception.ErrorCode
+import com.bunch.global.redis.RedisFixedWindowRateLimiter
 import com.bunch.global.security.AdminTokens
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.data.redis.core.StringRedisTemplate
-import org.springframework.data.redis.core.script.DefaultRedisScript
 import org.springframework.stereotype.Component
 import java.time.Duration
 
@@ -17,7 +14,7 @@ import java.time.Duration
  */
 @Component
 class AdminLoginRateLimiter(
-    private val redis: StringRedisTemplate,
+    private val limiter: RedisFixedWindowRateLimiter,
     @Value("\${admin.login.attempts-per-ip:30}")
     private val ipLimit: Int,
     @Value("\${admin.login.attempts-per-address:5}")
@@ -47,18 +44,16 @@ class AdminLoginRateLimiter(
         username: String,
         address: String
     ) {
-        redis.delete(listOf(addressKey(username, address), usernameKey(username)))
+        limiter.delete(listOf(addressKey(username, address), usernameKey(username)))
         // The other tries of the address stay: one account must not clear the tries on the others.
-        redis.execute(GIVE_BACK, listOf(ipKey(address)))
+        limiter.giveBack(ipKey(address))
     }
 
     private fun consumeKey(
         key: String,
         limit: Int
     ) {
-        if (redis.execute(CONSUME, listOf(key), limit.toString(), window.seconds.toString()) != 1L) {
-            throw BusinessException(ErrorCode.RATE_LIMITED)
-        }
+        limiter.consume(key, limit, window.seconds)
     }
 
     private fun ipKey(address: String) = "admin:login:ip:${AdminTokens.hash(address)}"
@@ -69,18 +64,4 @@ class AdminLoginRateLimiter(
     ) = "admin:login:address:${AdminTokens.hash("$username\n$address")}"
 
     private fun usernameKey(username: String) = "admin:login:username:${AdminTokens.hash(username)}"
-
-    private companion object {
-        val CONSUME = DefaultRedisScript(
-            """local count = tonumber(redis.call('GET', KEYS[1]) or '0')
-               if count >= tonumber(ARGV[1]) then return 0 end
-               count = redis.call('INCR', KEYS[1])
-               if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[2]) end
-               return 1""".trimIndent(), Long::class.java
-        )
-        val GIVE_BACK = DefaultRedisScript(
-            """if tonumber(redis.call('GET', KEYS[1]) or '0') > 0 then return redis.call('DECR', KEYS[1]) end
-               return 0""".trimIndent(), Long::class.java
-        )
-    }
 }

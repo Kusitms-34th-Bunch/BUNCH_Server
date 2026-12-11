@@ -1,7 +1,7 @@
 package com.bunch.member.api
 
 import com.bunch.global.common.ApiResponse
-import com.bunch.global.security.JwtSessionDetails
+import com.bunch.global.security.requireSessionId
 import com.bunch.member.api.dto.RegistrationRequest
 import com.bunch.member.application.OnboardingService
 import com.bunch.member.application.RegistrationService
@@ -40,5 +40,5 @@ class RegistrationController(
     fun onboarding(
         @AuthenticationPrincipal memberId: String,
         authentication: Authentication
-    ) = ApiResponse.ok(onboarding.get(memberId.toLong(), (authentication.details as JwtSessionDetails).sessionId))
+    ) = ApiResponse.ok(onboarding.get(memberId.toLong(), authentication.requireSessionId()))
 }

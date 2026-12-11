@@ -3,7 +3,6 @@ package com.bunch.bunch.application
 import com.bunch.bunch.domain.Bunch
 import com.bunch.bunch.domain.BunchActionOperation
 import com.bunch.bunch.domain.BunchActionRequest
-import com.bunch.bunch.domain.BunchActionRequestRepository
 import com.bunch.bunch.domain.BunchMembership
 import com.bunch.bunch.domain.BunchMembershipRepository
 import com.bunch.bunch.domain.BunchRepository
@@ -14,6 +13,7 @@ import com.bunch.bunch.api.dto.BunchDepartureResponse
 import com.bunch.bundle.domain.BundlePhotoRepository
 import com.bunch.bundle.domain.BundleRepository
 import com.bunch.bundle.application.BundleRealtimeService
+import com.bunch.global.common.Sha256
 import com.bunch.global.exception.BusinessException
 import com.bunch.global.exception.ErrorCode
 import com.bunch.image.application.ImageAssetService
@@ -27,7 +27,6 @@ import com.bunch.photo.application.PhotoService
 import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.security.MessageDigest
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -38,7 +37,7 @@ class BunchDeletionService(
     private val members: MemberRepository,
     private val bunches: BunchRepository,
     private val memberships: BunchMembershipRepository,
-    private val actionRequests: BunchActionRequestRepository,
+    private val actions: BunchActionSupport,
     private val accessNotices: BunchAccessNoticeService,
     private val bundles: BundleRepository,
     private val bundlePhotos: BundlePhotoRepository,
@@ -67,21 +66,18 @@ class BunchDeletionService(
             normalizedConfirmation
         )
 
-        actionRequests.deleteExpiredByBunchId(bunchId, now)
-        actionRequests.flush()
-        actionRequests.findActiveByMemberIdAndBunchIdAndOperationAndRequestKey(
+        actions.purgeExpiredForBunch(bunchId, now)
+        actions.findActive(
             memberId = userId,
             bunchId = bunchId,
             operation = BunchActionOperation.DELETE,
             requestKey = requestKey,
+            fingerprint = fingerprint,
             now = now
-        )?.let { previous ->
-            if (previous.fingerprint != fingerprint) fail(ErrorCode.IDEMPOTENCY_CONFLICT)
-            return replay(previous, userId)
-        }
+        )?.let { return replay(it, userId) }
 
         val bunch = bunches.findLocked(bunchId) ?: fail(ErrorCode.RESOURCE_NOT_FOUND)
-        val actor = requireActor(bunch, userId, request.actorMembershipId)
+        val actor = actions.requireActiveActor(bunch, userId, request.actorMembershipId)
         if (actor.role != MembershipRole.OWNER) fail(ErrorCode.FORBIDDEN)
         if (bunch.membershipVersion != request.expectedMembershipVersion) {
             fail(
@@ -137,18 +133,16 @@ class BunchDeletionService(
         }
 
         val result = resultMap(bunchId, actor.id)
-        actionRequests.saveAndFlush(
-            BunchActionRequest(
-                memberId = userId,
-                bunchId = bunchId,
-                actorMembershipId = actor.id,
-                operation = BunchActionOperation.DELETE,
-                requestKey = requestKey,
-                fingerprint = fingerprint,
-                result = result,
-                createdAt = now,
-                expiresAt = now.plus(ACCESS_NOTICE_RETENTION)
-            )
+        actions.record(
+            memberId = userId,
+            bunchId = bunchId,
+            actorMembershipId = actor.id,
+            operation = BunchActionOperation.DELETE,
+            requestKey = requestKey,
+            fingerprint = fingerprint,
+            result = result,
+            now = now,
+            retention = ACCESS_NOTICE_RETENTION
         )
         assets.forEach(imageAssets::releaseAfterCommit)
         registerRealtimeCleanupAfterCommit(bunchId)
@@ -172,23 +166,6 @@ class BunchDeletionService(
             outcome = result["outcome"]?.toString() ?: DELETED,
             defaultBunchId = defaultBunchId(userId)
         )
-    }
-
-    private fun requireActor(
-        bunch: Bunch,
-        userId: Long,
-        actorMembershipId: Long
-    ): BunchMembership {
-        val actor = memberships.findById(actorMembershipId).orElse(null)
-        if (
-            actor == null ||
-            actor.bunch.id != bunch.id ||
-            actor.member.id != userId ||
-            actor.status != MembershipStatus.ACTIVE
-        ) {
-            fail(ErrorCode.FORBIDDEN)
-        }
-        return actor
     }
 
     private fun collectAssetIds(bunch: Bunch): Set<Long> {
@@ -265,12 +242,7 @@ class BunchDeletionService(
         }
     }
 
-    private fun fingerprint(vararg values: Any): String = MessageDigest.getInstance("SHA-256")
-        .digest(values.joinToString("") { value ->
-            val normalized = value.toString()
-            "${normalized.length}:$normalized"
-        }.toByteArray(Charsets.UTF_8))
-        .joinToString("") { byte -> "%02x".format(byte) }
+    private fun fingerprint(vararg values: Any): String = Sha256.lengthPrefixed(*values)
 
     private fun fail(code: ErrorCode, detail: Any? = null): Nothing =
         throw BusinessException(code, detail)

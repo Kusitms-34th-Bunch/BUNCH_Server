@@ -1,7 +1,7 @@
 package com.bunch.member.api
 
 import com.bunch.global.common.ApiResponse
-import com.bunch.global.security.JwtSessionDetails
+import com.bunch.global.security.requireSessionId
 import com.bunch.member.api.dto.AdditionalInfoConsentRequest
 import com.bunch.member.api.dto.MemberProfileRequest
 import com.bunch.member.api.dto.MemberResponse
@@ -41,7 +41,7 @@ class MemberController(
         @AuthenticationPrincipal memberId: String,
         authentication: Authentication
     ) = ApiResponse.ok(
-        members.get(memberId.toLong(), (authentication.details as JwtSessionDetails).sessionId)
+        members.get(memberId.toLong(), authentication.requireSessionId())
     )
 
     @PutMapping("/me/profile", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
@@ -53,7 +53,7 @@ class MemberController(
     ): ApiResponse<MemberResponse> {
         profileEdits.update(memberId.toLong(), request, photo)
         return ApiResponse.ok(
-            members.get(memberId.toLong(), (authentication.details as JwtSessionDetails).sessionId)
+            members.get(memberId.toLong(), authentication.requireSessionId())
         )
     }
 
