@@ -25,14 +25,24 @@ class ProductDashboardSqlTest @Autowired constructor(
         assertThat(root.path("uid").asText()).isEqualTo("bunch-product")
 
         val panels = root.path("panels")
-        assertThat(panels.size()).isGreaterThanOrEqualTo(13)
+        assertThat(panels.size()).isGreaterThanOrEqualTo(24)
 
         val timeFilterRegex = Regex("\\\$__timeFilter\\(([^)]+)\\)")
+        val seenIds = mutableSetOf<Int>()
+        var dataPanelCount = 0
         var sqlCount = 0
 
         for (panel in panels) {
             val panelId = panel.path("id").asInt()
             val panelTitle = panel.path("title").asText()
+            assertThat(seenIds.add(panelId))
+                .describedAs("duplicate panel id %s (%s)", panelId, panelTitle)
+                .isTrue()
+
+            if (panel.path("type").asText() == "row") {
+                continue
+            }
+            dataPanelCount++
             assertThat(panel.path("datasource").path("uid").asText())
                 .describedAs("panel %s (%s) datasource uid", panelId, panelTitle)
                 .isEqualTo("postgres")
@@ -67,6 +77,7 @@ class ProductDashboardSqlTest @Autowired constructor(
             }
         }
 
-        assertThat(sqlCount).isGreaterThanOrEqualTo(16)
+        assertThat(dataPanelCount).isGreaterThanOrEqualTo(24)
+        assertThat(sqlCount).isGreaterThanOrEqualTo(28)
     }
 }

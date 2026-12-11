@@ -114,6 +114,8 @@ Grafana/Loki가 준비되기 전에는 즉시 탐지할 수 없다. Docker 대�
   HTTP 지연 p95, JVM 힙·Hikari 풀과 요청 로그를 조회하고 traceId/eventId로 검색한다.
   무트래픽의 비율·지연은 계산 불가로 다루며 수집 실패를 정상 0으로 덮지 않는다.
 - **기획 대시보드(`uid: bunch-product`)**: PostgreSQL 읽기 전용 데이터소스(`uid: postgres`)를 통해
+  DAU/WAU/MAU(사진 업로드·번들 코멘트/사진 추가·번들 생성/발행·피드 댓글 기준)와 Stickiness,
+  번들 생성·발행 전환율 및 두 번째 번들 발행 번치 수·비율,
   소셜 로그인 유저 수, 가입·번치·초대 전환율, 초대한/초대 참여 번치 수, 최근 7일 활동 중인 번치 수,
   프로바이더·멤버 수 분포와 일별 추이를 조회한다(기본 30일, 5분 갱신, `maxOpenConns: 5`).
   읽기 전용 DB 계정(`grafana_reader`)에는 `default_transaction_read_only = on`과 `statement_timeout = '5s'`를 적용하며,
